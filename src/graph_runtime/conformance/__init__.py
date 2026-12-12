@@ -268,6 +268,16 @@ def check_case(case: Mapping, data: Mapping, graph: Mapping) -> list[str]:
         want_rows = exp["rows"] if done else exp["rows"][:len(got_rows)]
         if got_rows != want_rows:
             problems.append(f"rows {got_rows}, expected {want_rows}")
+    if "table" in exp:                                      # the rows as columns: each variable's nodes, each step's links
+        t = answer.get("table")
+        got = None if t is None else {"nodes": {k: list(v) for k, v in t["nodes"].items()},
+                                      "links": [list(c) for c in t["links"]]}
+        if got != exp["table"]:
+            problems.append(f"table {got!r}, expected {exp['table']!r}")
+    if "prefixes" in exp:                                   # each step's prefix rows and the rows it leaves unbound
+        got = [dict(x) for x in answer.get("prefixes") or []] if answer.get("prefixes") is not None else None
+        if got != exp["prefixes"]:
+            problems.append(f"prefixes {got!r}, expected {exp['prefixes']!r}")
     if "counts" in exp and answer.get("counts") != exp["counts"]:
         problems.append(f"counts {answer.get('counts')!r}, expected {exp['counts']}")
     if exp.get("unknown") and any(answer.get(k) is not None for k in ("lost", "weakened", "counts")):

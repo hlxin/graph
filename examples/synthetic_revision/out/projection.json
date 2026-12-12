@@ -3,7 +3,7 @@
     "policy": "public",
     "source": "examples/synthetic_revision/records.json@1"
   },
-  "contract": "graph-runtime/v0.2",
+  "contract": "graph-runtime/v0.3",
   "edges": [
     {
       "id": "dep:model-input",
@@ -42,7 +42,7 @@
       "target": "ranking:screen-1"
     }
   ],
-  "identity": "sha256:70dc4e7ba77a933a52ff9e306dd8faacaac9dbab961cd1836a811e25d631fee3",
+  "identity": "sha256:4ae20434d53913cff01d90d6e773edacf1a0cadb150d43c68d3f3ae0163fcd4d",
   "kind": "graph_runtime.projection",
   "node_types": [
     "Input",

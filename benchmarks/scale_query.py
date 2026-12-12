@@ -149,10 +149,10 @@ def main() -> None:
                    "never_slower": sum(q["graph"] <= q["scale"] for q in queries), "per_query": queries})
     print(f"competency questions: {len(queries)} queries", flush=True)
 
-    public = load_doc(repo / "examples" / "methanol-synthesis-public")
+    public = load_doc(repo / layout.GRAPHS / "catal-commons")
     full = load_doc(repo / layout.GRAPHS / "methanol-synthesis-pre1966")
-    for name, doc in (("methanol synthesis, public example", public), ("methanol synthesis, full pre-1966 graph", full),
-                      (f"methanol synthesis, public example x{args.copies}", copies(public, args.copies))):
+    for name, doc in (("catal-commons", public), ("methanol synthesis, full pre-1966 graph", full),
+                      (f"catal-commons x{args.copies}", copies(public, args.copies))):
         spec = spec_of(doc)
         suites.append(compare(name, doc, spec, generated(doc, spec), run, Graph, args.repeat))
         s = suites[-1]

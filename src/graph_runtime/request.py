@@ -155,7 +155,7 @@ _PARAMS = {"reachability": (("sources", "scope"), ("max_depth",)),
            "dependency_impact": (("changed", "scope"), ("max_depth",)),
            "typed_path": (("sources", "pattern"), ("targets", "certificate")),
            "shortest_path": (("sources", "targets", "scope", "costs"), ("certificate",)),
-           "pattern": (("match",), ("steps", "answer", "injective")),
+           "pattern": (("match",), ("steps", "answer", "injective", "prefixes")),
            "support": (("failed", "scope"), ("all_of", "certificate")),
            "bottleneck_path": (("sources", "targets", "scope", "weights"), ("objective", "certificate")),
            "regular_path": (("sources", "path"), ("targets", "answer", "certificate")),
@@ -301,9 +301,17 @@ def _normalize_request(raw: Mapping | Request) -> Request:
     elif op == "pattern":
         data["match"], data["steps"] = _graph_pattern(raw["match"], raw.get("steps") or [])
         data["answer"] = raw.get("answer", "rows")
-        if data["answer"] not in PATTERN_ANSWERS:
-            raise _fail("invalid_request", f"answer is one of {list(PATTERN_ANSWERS)}, not {data['answer']!r}")
+        if data["answer"] not in PATTERN_ANSWERS + ("table",):
+            raise _fail("invalid_request", f"answer is one of {list(PATTERN_ANSWERS + ('table',))}, not "
+                        f"{data['answer']!r}")
         data["injective"] = _flag(raw.get("injective", False), "injective")
+        data["prefixes"] = _flag(raw.get("prefixes", False), "prefixes")
+        if data["answer"] == "table" and (data["injective"] or any("to" in st for st in data["steps"])):
+            raise RequestError(UNSUPPORTED, "unsupported_mode", f"{CONTRACT} lists tree patterns as a table, not "
+                               "injective patterns or patterns with cycles")
+        if data["prefixes"] and (data["injective"] or any("to" in st for st in data["steps"])):
+            raise RequestError(UNSUPPORTED, "unsupported_mode", f"{CONTRACT} counts the prefixes of tree patterns, "
+                               "not of injective patterns or patterns with cycles")
         if data["injective"] and any(st.get("optional") for st in data["steps"]):
             raise RequestError(UNSUPPORTED, "unsupported_mode", f"{CONTRACT} matches injective patterns without "
                                "optional steps (which node an optional step binds, among the distinct ones left, is "

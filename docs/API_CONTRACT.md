@@ -1,4 +1,4 @@
-# GRAPH contract `graph-runtime/v0.2`
+# GRAPH contract `graph-runtime/v0.3`
 
 This is the contract the runtime implements (`src/graph_runtime`); [DESIGN.md](DESIGN.md) gives the boundary it
 serves. The JSON Schema of every record is `src/graph_runtime/schemas/graph-runtime-v0.schema.json` (`graph_runtime.json_schema`).
@@ -97,6 +97,18 @@ states consistently, and required costs only for edges actually in scope. Revisi
   `incidence` reads it), by exact double description, each mode proven elementary by a nonsingular minor of its
   support (section 4)
 
+Revision `v0.3` adds:
+
+- prefix counts for tree patterns (`prefixes: true`): for each step, the rows of the pattern up to it and, of those,
+  the rows in which it binds nothing, counted exactly over what discovery found, before any later step prunes it, in
+  the same request (section 4). A consumer that evaluates a pattern step by step (SCALE) reports these as each step's
+  rows without a request per prefix
+- the rows of a tree pattern as columns (`answer: table`): each variable's nodes and each step's links, in row order,
+  the rows `answer: rows` lists without an object per row, for a consumer that reads every row (section 4)
+
+A pattern matched by node types reads the nodes of those types from an index kept on the projection, instead of
+scanning every node; answers are unchanged.
+
 Each revision supersedes the one before; readers reject other contract tags. The schema keeps its original filename.
 Revisions follow `CLAUDE.md`'s contract-version rule.
 
@@ -182,7 +194,7 @@ Two requests that ask the same thing share one `request_id`.
 Node-ID sets, scopes, typed patterns and non-null node-type lists must be non-empty. A projection itself may be
 empty; requesting a node it does not contain fails as `unknown_node`.
 
-Common fields: `contract` (`graph-runtime/v0.2`), `operation`, `mode` (`exact`, the only mode), `projection` (the
+Common fields: `contract` (`graph-runtime/v0.3`), `operation`, `mode` (`exact`, the only mode), `projection` (the
 identity, required) and `limits`.
 
 **Scope.** A list of `{"relation", "direction"}`. `forward` follows an edge from its source to its target;
@@ -195,7 +207,7 @@ no wildcard: a scope lists what it follows.
 | `typed_path` | `sources`, `pattern` (positions `{"scope", "node_types"}`; `node_types` null: any), `targets` (null: any node), `certificate` (default false) | `max_expansions` |
 | `shortest_path` | `sources`, `targets`, `scope`, `costs`: `{"by_relation": {relation: cost}}` or `{"by_edge": {edge: cost}}`, of any sign, `certificate` (default false) | `max_expansions` |
 | `dependency_impact` | `changed` (node IDs), `scope` (the direction in which a change propagates), `max_depth` | `max_expansions`, `max_results` |
-| `pattern` | `match` (`{"var", "node_types", "nodes"}`, at least one constraint), `steps` (each `{"from", "var", "scope", "node_types", "nodes", "edges", "edge_var", "optional"}`, or, to close a cycle, `{"from", "to", "scope", "edges", "edge_var"}`), `answer` (`rows`, `count` or `exists`; default `rows`), `injective` (default false) | `max_expansions`, `max_results` |
+| `pattern` | `match` (`{"var", "node_types", "nodes"}`, at least one constraint), `steps` (each `{"from", "var", "scope", "node_types", "nodes", "edges", "edge_var", "optional"}`, or, to close a cycle, `{"from", "to", "scope", "edges", "edge_var"}`), `answer` (`rows`, `table`, `count` or `exists`; default `rows`; `table` for tree patterns), `injective` (default false), `prefixes` (default false; tree patterns) | `max_expansions`, `max_results` |
 | `support` | `failed` (node IDs), `scope` (from a node to what supports it), `all_of` (node types that need every support; null: every node needs one), `certificate` (default false) | `max_expansions`, `max_results` |
 | `bottleneck_path` | `sources`, `targets`, `scope`, `weights` (as costs, but any finite number), `objective` (`max_min`, the default, or `min_max`), `certificate` (default false) | `max_expansions` |
 | `regular_path` | `sources`, `path` (a path expression: text, a list or a tree, normalized to the tree), `targets` (null: any node), `answer` (`witness`, the default, or `reached`), `certificate` (default false) | `max_expansions`, `max_results` |
@@ -389,9 +401,19 @@ to the input scanned plus the rows returned. Their number, `total`, is computed 
 along the kept hops, without listing them.
 
 - `answer: count` and `answer: exists` return `total` and `exists` and list no rows.
+- `answer: table` (tree patterns) lists the same rows as `answer: rows`, under the same `max_results`, as columns:
+  `table.nodes` gives each variable's node in row order (null: unbound) and `table.links` each step's link (null:
+  unbound); `rows` is empty and `count` is the number of rows listed. A step's edge variable is its step's link. A
+  consumer that reads every row (SCALE's query plans) reads a few long lists instead of an object per row, which the
+  result would otherwise freeze and encode one by one.
 - `answer: rows` lists up to `max_results` rows. More than that is an `output_limit` interruption, but its `total` is
   still the exact count.
 - `coverage` gives each variable's candidates and the number it kept, and each step's kept hops.
+- `prefixes` (requested with `prefixes: true`, tree patterns only): for each step, in request order, `total`, the rows
+  of the pattern made of that step and every step before it (none after), and `unbound`, those rows in which the step
+  binds nothing (an optional step that found no hop, or one from an unbound variable; 0 for a required step). They are
+  counted over the hops discovery found, by the same products and sums as `total`, so no later step prunes them: what
+  an evaluation that runs the steps one after another holds after each. Null when discovery did not finish.
 - An expansion budget, a deadline or a cancellation that stops discovery leaves `exists` and `total` null: unknown,
   never false.
 
@@ -1146,7 +1168,7 @@ than cycle i, which a checker recomputes in the parity graph, the basis is minim
 | `error` | `{"code", "message", ["detail"]}` for `unsupported`, `failed` and `stale_snapshot` |
 | `stats` | `expansions`, `edges_examined` and `discovered`: deterministic counters; discovered counts the source states plus newly retained search states, including changed nodes even when absent from the impact answer |
 | `limitations` | what the answer does not claim, in words |
-| `runtime`, `contract`, `kind` | `graph-runtime-sci` and its version, `graph-runtime/v0.2`, `graph_runtime.result` |
+| `runtime`, `contract`, `kind` | `graph-runtime-sci` and its version, `graph-runtime/v0.3`, `graph_runtime.result` |
 | `result_id` | the digest of everything but `timing` |
 | `timing` | wall-clock seconds for `bind_s`, `search_s`, `witness_s`, `result_s` and `total_s`; errors may report only result and total time; not part of `result_id` |
 

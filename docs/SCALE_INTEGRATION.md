@@ -157,8 +157,12 @@ also the faster route ([API_CONTRACT.md](API_CONTRACT.md), section 7).
 
 ## Cost
 
-On SCALE's own documents, GRAPH answers the structural part of a plan about ten times faster than SCALE's engine, and
-counts its rows without listing them up to thirty times faster. SCALE indexes a document in milliseconds; GRAPH's
+On SCALE's own documents, GRAPH answers the structural part of a plan about ten times faster than SCALE's whole
+pipeline for that plan, and counts its rows without listing them up to thirty times faster. That comparison sets
+GRAPH's search against everything SCALE does per plan (evidence, values, the copy of the answer); against SCALE's step
+expansion alone, the part GRAPH replaces when SCALE runs a plan's leading steps on it (SCALE's `tools/graphquery.py`),
+GRAPH is about as fast on one-step plans and somewhat faster on longer ones, once the rows come back as a table
+(`answer: table`) with each step's counts (`prefixes`) in the same request. SCALE indexes a document in milliseconds; GRAPH's
 projection takes about thirty times as long to build and pays for itself after about fourteen queries.
 [PERFORMANCE.md](PERFORMANCE.md) has the measurements and what each engine does per query.
 

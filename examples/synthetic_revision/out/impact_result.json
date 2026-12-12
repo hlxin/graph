@@ -58,22 +58,22 @@
     "count": 5
   },
   "complete": true,
-  "contract": "graph-runtime/v0.2",
+  "contract": "graph-runtime/v0.3",
   "error": null,
   "interruption": null,
   "kind": "graph_runtime.result",
   "limitations": [
-    "Complete for this request on projection sha256:70dc4e7ba77a933a52ff9e306dd8faacaac9dbab961cd1836a811e25d631fee3: an absence here is an absence in this projection, not in the literature or the physical world.",
+    "Complete for this request on projection sha256:4ae20434d53913cff01d90d6e773edacf1a0cadb150d43c68d3f3ae0163fcd4d: an absence here is an absence in this projection, not in the literature or the physical world.",
     "A witness shows a connection in this projection only; what it means scientifically is for the consuming application to assess."
   ],
   "mode": "exact",
   "operation": "dependency_impact",
-  "projection": "sha256:70dc4e7ba77a933a52ff9e306dd8faacaac9dbab961cd1836a811e25d631fee3",
+  "projection": "sha256:4ae20434d53913cff01d90d6e773edacf1a0cadb150d43c68d3f3ae0163fcd4d",
   "request": {
     "changed": [
       "input:feedstock-table-v1"
     ],
-    "contract": "graph-runtime/v0.2",
+    "contract": "graph-runtime/v0.3",
     "limits": {
       "max_expansions": 1000000,
       "max_results": 100000
@@ -81,7 +81,7 @@
     "max_depth": null,
     "mode": "exact",
     "operation": "dependency_impact",
-    "projection": "sha256:70dc4e7ba77a933a52ff9e306dd8faacaac9dbab961cd1836a811e25d631fee3",
+    "projection": "sha256:4ae20434d53913cff01d90d6e773edacf1a0cadb150d43c68d3f3ae0163fcd4d",
     "scope": [
       {
         "direction": "reverse",
@@ -89,11 +89,11 @@
       }
     ]
   },
-  "request_id": "sha256:5a8f74744e234bbbf454fc8e4a5e5bf17da1c4c9491edc5b5c46ddc8068fd9ce",
-  "result_id": "sha256:ee93966c7421ccfb3af784fdbc03df16e06a5cfd4de1229e75c76e1223ffd15b",
+  "request_id": "sha256:742c9422bcd6634bb03d42f27a628be8eae361791cdcee56a369c7bf11d5d7f6",
+  "result_id": "sha256:a80fcdd9dc4db68b1f9339a4f9b50aae6690555fa541a1d3da3c90222b658fcf",
   "runtime": {
     "name": "graph-runtime-sci",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "stats": {
     "discovered": 6,

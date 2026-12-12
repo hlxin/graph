@@ -1539,7 +1539,7 @@
           "const": "hypothesis_candidate"
         },
         "contract": {
-          "const": "graph-runtime/v0.2"
+          "const": "graph-runtime/v0.3"
         },
         "id": {
           "$ref": "#/$defs/text"
@@ -2604,6 +2604,76 @@
               "type": "null"
             }
           ]
+        },
+        "prefixes": {
+          "description": "Requested with prefixes: for each step, in request order, the rows of the pattern up to that step (that step and every one before it, none after) and, of those, the rows in which it binds nothing; null when discovery did not finish.",
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "total",
+                  "unbound"
+                ],
+                "properties": {
+                  "total": {
+                    "$ref": "#/$defs/count"
+                  },
+                  "unbound": {
+                    "$ref": "#/$defs/count"
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "table": {
+          "description": "Requested with answer: table (tree patterns): the rows as columns, in row order: each variable's node (null: unbound) and each step's link (null: unbound), the same rows answer: rows lists; rows is then empty and count says how many were listed.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "nodes",
+            "links"
+          ],
+          "properties": {
+            "nodes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
         }
       },
       "description": "exists and total are null only when the search was interrupted before it knew them (a pattern with a cycle counts its rows by listing them, so an interruption may leave its total unknown though rows exist); total counts every row even when an output limit lists fewer."
@@ -2845,7 +2915,7 @@
           "const": "graph_runtime.periodic_projection"
         },
         "contract": {
-          "const": "graph-runtime/v0.2"
+          "const": "graph-runtime/v0.3"
         },
         "identity": {
           "$ref": "#/$defs/digest"
@@ -3118,7 +3188,7 @@
           "const": "graph_runtime.projection"
         },
         "contract": {
-          "const": "graph-runtime/v0.2"
+          "const": "graph-runtime/v0.3"
         },
         "identity": {
           "$ref": "#/$defs/digest"
@@ -3583,7 +3653,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "reachability"
@@ -3623,7 +3693,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "dependency_impact"
@@ -3664,7 +3734,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "typed_path"
@@ -3740,7 +3810,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "shortest_path"
@@ -3810,7 +3880,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "pattern"
@@ -3837,12 +3907,17 @@
               "enum": [
                 "rows",
                 "count",
-                "exists"
+                "exists",
+                "table"
               ]
             },
             "injective": {
               "type": "boolean",
               "description": "Distinct variables bind distinct nodes and distinct steps link distinct edges (subgraph monomorphism); no optional step. Default false."
+            },
+            "prefixes": {
+              "type": "boolean",
+              "description": "Also count, for each step, the rows of the pattern up to it and those in which it binds nothing (answer.prefixes); tree patterns only. Default false."
             }
           }
         },
@@ -3862,7 +3937,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "support"
@@ -3915,7 +3990,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "bottleneck_path"
@@ -3986,7 +4061,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "regular_path"
@@ -4046,7 +4121,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "derivation"
@@ -4146,7 +4221,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "periodicity"
@@ -4187,7 +4262,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "personalized_pagerank"
@@ -4240,7 +4315,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "components"
@@ -4299,7 +4374,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "biconnectivity"
@@ -4353,7 +4428,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "max_flow"
@@ -4441,7 +4516,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "matching"
@@ -4537,7 +4612,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "dominators"
@@ -4591,7 +4666,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "incidence"
@@ -4721,7 +4796,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "critical_path"
@@ -4810,7 +4885,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "d_separation"
@@ -4860,7 +4935,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "spanning_forest"
@@ -4928,7 +5003,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "cycle_basis"
@@ -5002,7 +5077,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "k_shortest_paths"
@@ -5088,7 +5163,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "min_cost_flow"
@@ -5202,7 +5277,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "reachability_pairs"
@@ -5265,7 +5340,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "operation": {
               "const": "datalog"
@@ -5447,7 +5522,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "mode": {
               "const": "exact"
@@ -5497,7 +5572,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "mode": {
               "const": "exact"
@@ -5553,7 +5628,7 @@
           ],
           "properties": {
             "contract": {
-              "const": "graph-runtime/v0.2"
+              "const": "graph-runtime/v0.3"
             },
             "mode": {
               "const": "exact"
@@ -5690,7 +5765,7 @@
           "const": "graph_runtime.result"
         },
         "contract": {
-          "const": "graph-runtime/v0.2"
+          "const": "graph-runtime/v0.3"
         },
         "runtime": {
           "type": "object",

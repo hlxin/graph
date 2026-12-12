@@ -1779,6 +1779,19 @@ def _pattern_problems(request: dict, answer: dict, status: str, interruption: di
     steps = request["steps"]
     names = [request["match"]["var"]] + [s["var"] for s in steps if "var" in s]
     edge_vars = [s["edge_var"] for s in steps if s["edge_var"] is not None]
+    if request["answer"] == "table":        # the rows as columns: checked as the rows they hold
+        table = answer.get("table")
+        cols = None if not isinstance(table, Mapping) else [*(table["nodes"].get(v) for v in names), *table["links"]]
+        if cols is None or set(table["nodes"]) != set(names) or len(table["links"]) != len(steps) \
+                or any(c is None or len(c) != answer["count"] for c in cols):
+            return out + ["a table answer has one column per variable and per step, each as long as count"]
+        if rows:
+            out.append("an answer of table lists its rows in the table, none in rows")
+        rows = [{"nodes": {v: table["nodes"][v][i] for v in names},
+                 "edges": {s["edge_var"]: table["links"][j][i] for j, s in enumerate(steps) if s["edge_var"] is not None},
+                 "links": [table["links"][j][i] for j in range(len(steps))]} for i in range(answer["count"])]
+    elif answer.get("table") is not None:
+        out.append("only an answer of table has a table")
     if answer["count"] != len(rows):
         out.append("count must equal the number of rows")
     if exists is None:
@@ -1797,9 +1810,9 @@ def _pattern_problems(request: dict, answer: dict, status: str, interruption: di
         return out
     if total is None:
         return out + _pattern_rows_problems(rows, names, edge_vars, steps, request.get("injective"))
-    if request["answer"] != "rows" and rows:
+    if request["answer"] not in ("rows", "table") and rows:
         out.append(f"an answer of {request['answer']} lists no rows")
-    if request["answer"] == "rows":
+    if request["answer"] in ("rows", "table"):
         if status == COMPLETED and len(rows) != total:
             out.append("a complete answer lists every row")
         if status == INTERRUPTED and (interruption or {}).get("reason") == "output_limit" \
