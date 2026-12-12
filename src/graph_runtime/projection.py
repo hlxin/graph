@@ -28,7 +28,7 @@ from ._canonical import canonical_json, encode_text, is_digest
 from ._validation import shape_problems
 from .errors import ProjectionError
 
-CONTRACT = "graph-runtime/v0.2"
+CONTRACT = "graph-runtime/v0.3"
 FORWARD, REVERSE = "forward", "reverse"
 DIRECTIONS = (FORWARD, REVERSE)
 PROJECTION_KIND = "graph_runtime.projection"

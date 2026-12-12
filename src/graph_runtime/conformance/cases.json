@@ -1,5 +1,5 @@
 {
- "contract": "graph-runtime/v0.2",
+ "contract": "graph-runtime/v0.3",
  "description": "Backend conformance cases: expectations are written by hand from the contract and graphs. Results bind the case projection and normalized request, retain canonical node order and witnesses, and never certify negatives when interrupted.",
  "graphs": {
   "G1": {
@@ -12053,6 +12053,322 @@
     "total": 1,
     "exists": true,
     "count": 0
+   }
+  },
+  {
+   "name": "pattern-prefixes-before-pruning",
+   "covers": [
+    "pattern",
+    "prefixes"
+   ],
+   "graph": "G1",
+   "request": {
+    "operation": "pattern",
+    "match": {
+     "var": "x",
+     "node_types": [
+      "Sample"
+     ]
+    },
+    "steps": [
+     {
+      "from": "x",
+      "var": "y",
+      "scope": [
+       {
+        "relation": "USES",
+        "direction": "forward"
+       }
+      ]
+     },
+     {
+      "from": "y",
+      "var": "z",
+      "scope": [
+       {
+        "relation": "USES",
+        "direction": "forward"
+       }
+      ],
+      "node_types": [
+       "Species"
+      ]
+     }
+    ],
+    "prefixes": true
+   },
+   "expect": {
+    "status": "completed",
+    "total": 2,
+    "prefixes": [
+     {
+      "total": 2,
+      "unbound": 0
+     },
+     {
+      "total": 2,
+      "unbound": 0
+     }
+    ],
+    "rows": [
+     [
+      {
+       "x": "b",
+       "y": "c",
+       "z": "d"
+      },
+      [
+       "e2",
+       "e4"
+      ]
+     ],
+     [
+      {
+       "x": "b",
+       "y": "c",
+       "z": "d"
+      },
+      [
+       "e2",
+       "e5"
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "pattern-prefixes-optional-sibling",
+   "covers": [
+    "pattern",
+    "prefixes",
+    "optional steps"
+   ],
+   "graph": "G1",
+   "request": {
+    "operation": "pattern",
+    "match": {
+     "var": "x",
+     "node_types": [
+      "Sample"
+     ]
+    },
+    "steps": [
+     {
+      "from": "x",
+      "var": "y",
+      "scope": [
+       {
+        "relation": "USES",
+        "direction": "forward"
+       }
+      ]
+     },
+     {
+      "from": "x",
+      "var": "z",
+      "scope": [
+       {
+        "relation": "CITES",
+        "direction": "forward"
+       }
+      ],
+      "optional": true
+     }
+    ],
+    "prefixes": true
+   },
+   "expect": {
+    "status": "completed",
+    "total": 2,
+    "prefixes": [
+     {
+      "total": 2,
+      "unbound": 0
+     },
+     {
+      "total": 2,
+      "unbound": 1
+     }
+    ],
+    "rows": [
+     [
+      {
+       "x": "a",
+       "y": "b",
+       "z": "c"
+      },
+      [
+       "e1",
+       "e3"
+      ]
+     ],
+     [
+      {
+       "x": "b",
+       "y": "c",
+       "z": null
+      },
+      [
+       "e2",
+       null
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "pattern-prefixes-unbound-inherited",
+   "covers": [
+    "pattern",
+    "prefixes",
+    "optional steps"
+   ],
+   "graph": "G1",
+   "request": {
+    "operation": "pattern",
+    "match": {
+     "var": "x",
+     "node_types": [
+      "Sample"
+     ]
+    },
+    "steps": [
+     {
+      "from": "x",
+      "var": "y",
+      "scope": [
+       {
+        "relation": "USES",
+        "direction": "forward"
+       }
+      ],
+      "node_types": [
+       "Species"
+      ],
+      "optional": true
+     },
+     {
+      "from": "y",
+      "var": "z",
+      "scope": [
+       {
+        "relation": "USES",
+        "direction": "forward"
+       }
+      ],
+      "optional": true
+     }
+    ],
+    "prefixes": true
+   },
+   "expect": {
+    "status": "completed",
+    "total": 2,
+    "prefixes": [
+     {
+      "total": 2,
+      "unbound": 2
+     },
+     {
+      "total": 2,
+      "unbound": 2
+     }
+    ],
+    "rows": [
+     [
+      {
+       "x": "a",
+       "y": null,
+       "z": null
+      },
+      [
+       null,
+       null
+      ]
+     ],
+     [
+      {
+       "x": "b",
+       "y": null,
+       "z": null
+      },
+      [
+       null,
+       null
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "pattern-table-columns",
+   "covers": [
+    "pattern",
+    "table"
+   ],
+   "graph": "G1",
+   "request": {
+    "operation": "pattern",
+    "match": {
+     "var": "x",
+     "node_types": [
+      "Sample"
+     ]
+    },
+    "steps": [
+     {
+      "from": "x",
+      "var": "y",
+      "scope": [
+       {
+        "relation": "USES",
+        "direction": "forward"
+       }
+      ]
+     },
+     {
+      "from": "x",
+      "var": "z",
+      "scope": [
+       {
+        "relation": "CITES",
+        "direction": "forward"
+       }
+      ],
+      "optional": true
+     }
+    ],
+    "answer": "table"
+   },
+   "expect": {
+    "status": "completed",
+    "total": 2,
+    "table": {
+     "nodes": {
+      "x": [
+       "a",
+       "b"
+      ],
+      "y": [
+       "b",
+       "c"
+      ],
+      "z": [
+       "c",
+       null
+      ]
+     },
+     "links": [
+      [
+       "e1",
+       "e2"
+      ],
+      [
+       "e3",
+       null
+      ]
+     ]
+    }
    }
   },
   {

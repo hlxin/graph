@@ -261,6 +261,7 @@ def _bind(p: Projection, req: Request) -> SimpleNamespace:
         names = [m["var"]] + [st["var"] for st in req["steps"] if "var" in st]
         index = {name: i for i, name in enumerate(names)}
         plan.vars, plan.answer, plan.injective = names, req["answer"], req["injective"]
+        plan.prefixes = req["prefixes"]
         plan.match = _node_filter(p, m, "match")
         plan.steps = []
         plan.cyclic = any("to" in st for st in req["steps"])
@@ -706,6 +707,17 @@ def _edge_lists(p: Projection, marks: list[bool], incoming: bool) -> Any:
             kept.pop(next(iter(kept)), None)
         kept[key] = lists
     return lists
+
+
+def _typed_nodes(p: Projection, tmask: int) -> tuple[int, ...]:
+    """The nodes whose types meet ``tmask`` (a type and, through the hierarchy, its subtypes), in ascending ID, found
+    once per mask and kept on the projection: a pattern matched by a type reads them rather than every node."""
+    kept = p._memo.setdefault("typed_nodes", {})
+    nodes = kept.get(tmask)
+    if nodes is None:
+        mask = p._node_mask
+        nodes = kept[tmask] = tuple(u for u in range(len(p._node_ids)) if mask[u] & tmask)
+    return nodes
 
 
 def _sides(p: Projection, fwd: list[bool], rev: list[bool]) -> tuple[tuple, tuple]:
@@ -1288,7 +1300,7 @@ def _search_pattern(p: Projection, plan: SimpleNamespace, ctl: _Control) -> Simp
     if nodes0 is not None:
         root = {u for u in nodes0 if tmask0 is None or p._node_mask[u] & tmask0}
     else:
-        root = {u for u in range(len(p._node_ids)) if p._node_mask[u] & tmask0}
+        root = set(_typed_nodes(p, tmask0))
     cand: list[set[int]] = [set() for _ in plan.vars]
     cand[0] = root
     found: list[dict[int, list]] = []
@@ -1324,6 +1336,8 @@ def _search_pattern(p: Projection, plan: SimpleNamespace, ctl: _Control) -> Simp
             hops[u] = kept
         found.append(hops)
     st.scanned = [len(c) for c in cand]
+    if plan.prefixes:                                         # what the prefixes are counted on: before any pruning
+        st.discovered_cand, st.discovered_hops = [set(c) for c in cand], found
     for i in range(len(plan.steps) - 1, -1, -1):              # 2: prune parents, upward
         s = plan.steps[i]
         if not s.optional and not s.closing:
@@ -1918,10 +1932,60 @@ def _pattern_total(plan: SimpleNamespace, st: SimpleNamespace) -> int:
     return sum(ways[0].values())
 
 
+def _prefix_rows(plan: SimpleNamespace, st: SimpleNamespace, k: int, unbound_at: int | None) -> int:
+    """The rows of the pattern's first ``k`` steps, exactly, counted over the hops discovery found (no later step
+    prunes them); with ``unbound_at``, only those in which that step binds nothing. Only the variables of those steps
+    are weighed."""
+    found = st.discovered_hops
+    steps = plan.steps[:k]
+    ways: dict[int, dict] = {}
+    for i in range(k - 1, -1, -1):
+        s = steps[i]
+        child_ways = ways.get(s.child)                        # None: no step after it starts from the child
+        parent_ways = ways.get(s.parent)
+        if parent_ways is None:
+            parent_ways = ways[s.parent] = dict.fromkeys(st.discovered_cand[s.parent], 1)
+        hops_of = found[i]
+        if i == unbound_at:
+            for u in parent_ways:
+                if hops_of.get(u):
+                    parent_ways[u] = 0
+            continue
+        empty = 1 if s.optional else 0
+        for u, w0 in parent_ways.items():
+            if not w0:
+                continue
+            hs = hops_of.get(u)
+            if not hs:
+                parent_ways[u] = empty * w0 if empty else 0
+            elif child_ways is None:
+                parent_ways[u] = w0 * len(hs)
+            else:
+                parent_ways[u] = w0 * sum(child_ways[w] for _, w, _ in hs)
+    root = ways.get(0)
+    return sum(root.values()) if root is not None else len(st.discovered_cand[0])
+
+
+def _pattern_prefixes(plan: SimpleNamespace, st: SimpleNamespace, total: int) -> list[dict] | None:
+    """For each step, the rows of the pattern up to it (the step and every step before it, none after) and, of those,
+    the rows in which it binds nothing (an optional step that found no hop, or one from an unbound variable): what a
+    step-by-step evaluation holds after each step. None unless the request asks for them and discovery finished. The
+    whole pattern's rows are its ``total``, counted already."""
+    if not plan.prefixes or getattr(st, "discovered_hops", None) is None:      # discovery did not finish
+        return None
+    n = len(plan.steps)
+    return [{"total": total if k == n else _prefix_rows(plan, st, k, None),
+             "unbound": _prefix_rows(plan, st, k, k - 1) if plan.steps[k - 1].optional else 0}
+            for k in range(1, n + 1)]
+
+
 def _answer_pattern(p: Projection, plan: SimpleNamespace, st: SimpleNamespace) -> tuple[dict, list[str]]:
     names = plan.vars
     if st.interruption is not None and st.kept is None:       # stopped while discovering: nothing is known
-        return {"exists": None, "total": None, "rows": [], "count": 0, "coverage": None}, []
+        return {"exists": None, "total": None, "rows": [], "count": 0, "coverage": None,
+                **({"table": {"nodes": {name: [] for name in names}, "links": [[] for _ in plan.steps]}}
+                   if plan.answer == "table" else {}),
+                **({"prefixes": None} if plan.prefixes else {})}, []
     if plan.enumerated and getattr(st, "closing_hops", None) is None:     # stopped while indexing the cycles
         return {"exists": None, "total": None, "rows": [], "count": 0, "coverage": None}, []
     coverage = {"vars": [{"var": names[i], "candidates": st.scanned[i], "kept": len(st.kept[i])}
@@ -1940,18 +2004,29 @@ def _answer_pattern(p: Projection, plan: SimpleNamespace, st: SimpleNamespace) -
         return answer, ([WITNESS_NOTE] if rows else [])
     total = _pattern_total(plan, st)
     rows: list[dict] = []
-    if plan.answer == "rows":
+    table: dict | None = None
+    listed_count = 0
+    if plan.answer in ("rows", "table"):
         cap = plan.max_results
         ids, eids = p._node_ids, p._edge_ids
         val: list = [None] * len(names)
         link: list = [None] * len(plan.steps)
         steps = plan.steps
+        if plan.answer == "table":                            # one column per variable and per step, no row objects
+            table = {"nodes": {name: [] for name in names}, "links": [[] for _ in steps]}
+            node_cols, link_cols = [table["nodes"][name] for name in names], table["links"]
 
-        def emit() -> None:
-            rows.append({"nodes": {names[i]: (None if v is None else ids[v]) for i, v in enumerate(val)},
-                         "edges": {s.edge_var: (None if link[j] is None else eids[link[j]])
-                                   for j, s in enumerate(steps) if s.edge_var is not None},
-                         "links": [None if x is None else eids[x] for x in link]})
+            def emit() -> None:
+                for col, v in zip(node_cols, val):
+                    col.append(None if v is None else ids[v])
+                for col, x in zip(link_cols, link):
+                    col.append(None if x is None else eids[x])
+        else:
+            def emit() -> None:
+                rows.append({"nodes": {names[i]: (None if v is None else ids[v]) for i, v in enumerate(val)},
+                             "edges": {s.edge_var: (None if link[j] is None else eids[link[j]])
+                                       for j, s in enumerate(steps) if s.edge_var is not None},
+                             "links": [None if x is None else eids[x] for x in link]})
 
         unbound = ((None, None, 0),)                          # an unbound or unmatched optional step
 
@@ -1962,6 +2037,7 @@ def _answer_pattern(p: Projection, plan: SimpleNamespace, st: SimpleNamespace) -
         def listed() -> bool:
             """Every row from the bound match, by an explicit stack of frames [step, its hops, the next one] (as
             deep as the pattern is long, whatever the recursion limit); False once the rows reach the cap."""
+            nonlocal listed_count
             frames = [[0, choices(0), 0]] if steps else []
             while frames:
                 frame = frames[-1]
@@ -1974,21 +2050,27 @@ def _answer_pattern(p: Projection, plan: SimpleNamespace, st: SimpleNamespace) -
                 if i + 1 < len(steps):
                     frames.append([i + 1, choices(i + 1), 0])
                     continue
-                if len(rows) >= cap:
+                if listed_count >= cap:
                     return False
                 emit()
+                listed_count += 1
             if not steps:
-                if len(rows) >= cap:
+                if listed_count >= cap:
                     return False
                 emit()
+                listed_count += 1
             return True
         for u in sorted(st.kept[0]):
             val[0] = u
             if not listed():
                 st.interruption = "output_limit"
                 break
-    answer = {"exists": total > 0, "total": total, "rows": rows, "count": len(rows), "coverage": coverage}
-    return answer, ([WITNESS_NOTE] if rows else [])
+    answer = {"exists": total > 0, "total": total, "rows": rows, "count": listed_count, "coverage": coverage}
+    if table is not None:
+        answer["table"] = table
+    if plan.prefixes:
+        answer["prefixes"] = _pattern_prefixes(plan, st, total)
+    return answer, ([WITNESS_NOTE] if listed_count else [])
 
 
 # ---------------------------------------------------------------------------------------------- bottleneck path

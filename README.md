@@ -15,7 +15,7 @@ The applications that use it (SCALE, STATES, RATES, Cathanor) keep their scienti
 authoritative records and workflows. GRAPH imports none of their vocabularies; each application reaches it through an
 adapter it owns ([docs/DESIGN.md](docs/DESIGN.md)). The runtime is the Python standard library only.
 
-Version `0.2.0`, contract `graph-runtime/v0.2`, on PyPI as `graph-runtime-sci`. MIT licensed.
+Version `0.3.0`, contract `graph-runtime/v0.3`, on PyPI as `graph-runtime-sci`. MIT licensed.
 
 ## Install
 

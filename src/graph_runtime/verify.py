@@ -1407,7 +1407,13 @@ class _Checker:
         pattern, no node bound twice and no edge linked twice."""
         match, steps = request["match"], request["steps"]
         edge_sets = [None if s.get("edges") is None else set(s["edges"]) for s in steps]
-        for n, row in enumerate(answer.get("rows") or []):
+        rows = answer.get("rows") or []
+        table = answer.get("table")
+        if table is not None:               # the rows as columns (answer: table), checked as the rows they hold
+            names = list(table["nodes"])
+            rows = [{"nodes": {v: table["nodes"][v][i] for v in names},
+                     "links": [col[i] for col in table["links"]]} for i in range(answer.get("count") or 0)]
+        for n, row in enumerate(rows):
             nodes, links = row["nodes"], row["links"]
             if request.get("injective"):
                 bound = [v for v in nodes.values() if v is not None]

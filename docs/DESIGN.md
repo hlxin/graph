@@ -60,6 +60,6 @@ execution, witness reconstruction and serialization together ([PERFORMANCE.md](P
 
 ## Changing the contract
 
-The contract is versioned (`CONTRACT` in `projection.py`, currently `graph-runtime/v0.2`). A change a consumer could
+The contract is versioned (`CONTRACT` in `projection.py`, currently `graph-runtime/v0.3`). A change a consumer could
 notice changes the code, [API_CONTRACT.md](API_CONTRACT.md) and the JSON Schema together, adds conformance cases whose
 expectations are worked out by hand, and raises the contract version.
