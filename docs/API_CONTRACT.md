@@ -1210,7 +1210,10 @@ The result contract reports how an execution ended. It carries no scientific ans
 ## 6. Checking results
 
 - `verify_result(result, nodes=..., edges=..., type_parents=None, relation_parents=None)` re-checks a result
-  against the input records, independently of the engine. It checks:
+  against the input records, independently of the engine. To check many results against one graph, index the records
+  once with `graph_runtime.verify.Records(nodes, edges, type_parents, relation_parents)` and pass
+  `verify_result(result, records=...)`: the same checks and the same problems, in the same order, without indexing
+  the graph again for each result. `Records` copies what it reads. It checks:
   - the contract's invariants
   - that every witness hop names an input edge with that relation, in the requested scope and direction
   - that hops chain from a requested source to what they witness, and match typed-path positions and node types

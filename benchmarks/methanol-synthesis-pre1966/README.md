@@ -59,8 +59,9 @@ structural difficulty.
   about 460 ms before any search: binding the automaton tested every (state, move, relation) triple. Filing each
   move under the relations its step matches, and sharing the tables of states with the same moves, brought it to
   about 7 ms with the same answer and certificate.
-- Verifying costs 10 to 100 times computing. `verify_result` indexes all the records again for every result (a median
-  of 44 to 66 ms for answers computed in 0.5 to 9 ms), and on a complete negative over a long path expression it tests
-  every listed product state against every move: up to 17 s for one result on four copies. Certifying the 600 path
-  answers took 245 s; computing them took 6 s. A checker that keeps its index across results, and checks follow sets
-  without looping over every move, would make certifying every answer cheap.
+- Verifying cost 10 to 100 times computing. `verify_result` indexed all the records again for every result (a median
+  of 44 to 66 ms for answers computed in 0.5 to 9 ms), and on a complete negative over a long path expression it
+  tested every listed product state against every move: up to 17 s for one result on four copies. Certifying the 600
+  path answers took 245 s; computing them took 6 s. Now `verify.Records` indexes a graph once for every check, and a
+  path certificate reads each node's hops once, matched to the steps that may follow: the slowest check is under 1 s,
+  about half of it reading the result's shape, which grows with the certificate.

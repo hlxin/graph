@@ -50,6 +50,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import graph_runtime  # noqa: E402
 from graph_runtime import COMPLETED, Projection, execute, verify_result  # noqa: E402
 from graph_runtime.request import _LIMITS  # noqa: E402  (which limits each operation takes)
+from graph_runtime.verify import Records  # noqa: E402
 
 GRAPH = "methanol-synthesis-pre1966"
 BIG = {"max_results": 10**8, "max_expansions": 10**10}
@@ -135,7 +136,8 @@ def run_request(p: Projection, req: dict, repeat: int):
 
 
 VERIFY_TIMES: list[float] = []         # the verifier's time on each result it checked, for the workload running
-VERIFY_LIMIT: list[int | None] = [None]  # how many results a workload's verifier checks (None: every one)
+VERIFY_LIMIT: list[int | None] = [None]
+_RECORDS: dict = {}                      # id(graph) -> (graph, its Records)  # how many results a workload's verifier checks (None: every one)
 
 
 def certified(res, g: dict) -> tuple[float, list[str]]:
@@ -143,9 +145,13 @@ def certified(res, g: dict) -> tuple[float, list[str]]:
     VERIFY_LIMIT results in a workload it checks nothing (it re-indexes the whole graph for each result)."""
     if VERIFY_LIMIT[0] is not None and len(VERIFY_TIMES) >= VERIFY_LIMIT[0]:
         return 0.0, []
+    hit = _RECORDS.get(id(g))
+    if hit is None or hit[0] is not g:       # the verifier's index of this graph, built once (Records)
+        _RECORDS.clear()
+        _RECORDS[id(g)] = hit = (g, Records([{"id": n["id"], "types": n["types"]} for n in g["nodes"]], g["edges"],
+                                            g["type_parents"], g["relation_parents"]))
     start = time.perf_counter()
-    problems = verify_result(res, nodes=[{"id": n["id"], "types": n["types"]} for n in g["nodes"]],
-                             edges=g["edges"], type_parents=g["type_parents"], relation_parents=g["relation_parents"])
+    problems = verify_result(res, records=hit[1])
     took = time.perf_counter() - start
     VERIFY_TIMES.append(took)
     return took, problems

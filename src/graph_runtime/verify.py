@@ -28,23 +28,63 @@ from typing import Any
 from .result import COMPLETED, INTERRUPTED, Result, _acyclic, contract_problems
 
 
-def verify_result(result: Result | Mapping, *, nodes: Iterable[Any], edges: Iterable[Mapping],
+def verify_result(result: Result | Mapping, *, nodes: Iterable[Any] | None = None,
+                  edges: Iterable[Mapping] | None = None,
                   type_parents: Mapping[str, Iterable[str]] | None = None,
                   relation_parents: Mapping[str, Iterable[str]] | None = None,
-                  dimensions: int | None = None) -> list[str]:
+                  dimensions: int | None = None, records: "Records | None" = None) -> list[str]:
     """Problems found in ``result`` (empty when it checks out). ``nodes``, ``edges`` and the hierarchies: the records
     the projection was built from, as :meth:`graph_runtime.Projection.build` takes them. A hop is in scope when its
     edge's relation, or a relation above it, is in the scope with the hop's direction; a node has a type when it
     declares it or a type below it.
 
     Records whose edges carry a ``shift`` (or ``dimensions`` given) are a periodic projection's cell: the result is
-    then checked against the infinite graph they stand for, image by image (:mod:`graph_runtime.periodic`)."""
-    return _check(result, nodes, edges, type_parents, relation_parents, dimensions, True)
+    then checked against the infinite graph they stand for, image by image (:mod:`graph_runtime.periodic`).
+
+    ``records``: the same records indexed once by :class:`Records`, in place of ``nodes``, ``edges``, the hierarchies
+    and ``dimensions``, to check many results against one graph without indexing it again for each."""
+    if records is None:
+        if nodes is None or edges is None:
+            raise TypeError("verify_result needs the records: nodes and edges, or records")
+        records = Records(nodes, edges, type_parents, relation_parents, dimensions)
+    elif nodes is not None or edges is not None or type_parents is not None or relation_parents is not None \
+            or dimensions is not None:
+        raise TypeError("verify_result takes records, or nodes and edges (with hierarchies), not both")
+    return _check(result, records, True)
 
 
-def _check(result: Result | Mapping, nodes: Iterable[Any], edges: Iterable[Mapping],
-           type_parents: Mapping[str, Iterable[str]] | None, relation_parents: Mapping[str, Iterable[str]] | None,
-           dimensions: int | None, proofs: bool) -> list[str]:
+class Records:
+    """Input records indexed once, for checking many results against them (``verify_result(result,
+    records=...)``). It copies what it reads, so later changes to the caller's records do not reach it, and it reads
+    them with plain lookups only: no integer remapping, nothing from the engine. Building it costs what one check
+    used to spend indexing; each check then reads the indexes and changes none of them."""
+
+    def __init__(self, nodes: Iterable[Any], edges: Iterable[Mapping],
+                 type_parents: Mapping[str, Iterable[str]] | None = None,
+                 relation_parents: Mapping[str, Iterable[str]] | None = None, dimensions: int | None = None):
+        self.nodes = tuple(n if isinstance(n, str) else dict(n) for n in nodes)
+        self.edges = tuple(dict(e) for e in edges)
+        self.dimensions = dimensions
+        self.type_up = _ancestors(type_parents)
+        self.relation_up = _ancestors(relation_parents)
+        self.periodic = dimensions is not None or any("shift" in e for e in self.edges)
+        self.edge_of: dict = {}
+        self.types_of: dict = {}
+        self.ends: tuple[dict, dict] = ({}, {})
+        if self.periodic:
+            return                             # a cell's images are lifted per check (periodic.PeriodicRecords)
+        for n in self.nodes:
+            declared = set() if isinstance(n, str) else set(n.get("types") or ())
+            self.types_of[n if isinstance(n, str) else n["id"]] = declared.union(
+                *(self.type_up.get(t, ()) for t in declared))
+        out, into = self.ends
+        for e in self.edges:
+            self.edge_of[e["id"]] = (e["source"], e["target"], e["relation"])
+            out.setdefault(e["source"], []).append(e["id"])
+            into.setdefault(e["target"], []).append(e["id"])
+
+
+def _check(result: Result | Mapping, records: Records, proofs: bool) -> list[str]:
     """verify_result; with ``proofs`` false, only what the answer claims is checked, not its certificate (what
     revalidation tells apart: a claim the records contradict refutes the answer, a broken proof does not)."""
     try:
@@ -55,21 +95,14 @@ def _check(result: Result | Mapping, nodes: Iterable[Any], edges: Iterable[Mappi
         answer, request = data.get("answer"), data.get("request")
         if not isinstance(request, Mapping):
             return ["a completed or interrupted result carries its normalized request"]
-        type_up = _ancestors(type_parents)
-        edges = list(edges)
-        if dimensions is not None or any("shift" in e for e in edges):
+        edges = list(records.edges)
+        if records.periodic:
             from .periodic import PeriodicRecords, _ImageTypes, _LiftedEdges
-            records = PeriodicRecords(nodes, edges, dimensions)
-            check = _PeriodicChecker(problems, _LiftedEdges(records), _ImageTypes(records, type_up),
-                                     _ancestors(relation_parents), records)
+            cell = PeriodicRecords(records.nodes, edges, records.dimensions)
+            check = _PeriodicChecker(problems, _LiftedEdges(cell), _ImageTypes(cell, records.type_up),
+                                     records.relation_up, cell)
         else:
-            types_of: dict[str, set[str]] = {}
-            for n in nodes:
-                declared = set() if isinstance(n, str) else set(n.get("types") or ())
-                types_of[n if isinstance(n, str) else n["id"]] = declared.union(
-                    *(type_up.get(t, ()) for t in declared))
-            check = _Checker(problems, {e["id"]: (e["source"], e["target"], e["relation"]) for e in edges},
-                             types_of, _ancestors(relation_parents))
+            check = _Checker(problems, records.edge_of, records.types_of, records.relation_up, records.ends)
         check.proofs = proofs
         op, status = data.get("operation"), data["status"]
         if op in ("reachability", "dependency_impact"):
@@ -266,9 +299,10 @@ class _TooLarge(Exception):
 
 
 class _Checker:
-    def __init__(self, problems: list[str], edge_of: Mapping, types_of: Mapping, relation_up: dict):
+    def __init__(self, problems: list[str], edge_of: Mapping, types_of: Mapping, relation_up: dict,
+                 ends: tuple[dict, dict] | None = None):
         self.problems, self.edge_of, self.types_of, self.relation_up = problems, edge_of, types_of, relation_up
-        self._ends: tuple[dict, dict] | None = None
+        self._ends: tuple[dict, dict] | None = ends     # (edges out of, edges into) each node: built here if not given
         self._flipped: tuple[set, set] | None = None
         self._specs: dict[int, tuple] = {}                # id(spec) -> (spec, its node types, its nodes)
         self.proofs = True                     # False: check what the answer claims, not its certificate
@@ -1798,12 +1832,14 @@ class _Checker:
         targets = None if request.get("targets") is None else set(request["targets"])
         ends_at = (lambda v: True) if targets is None else (lambda v: v in targets)
 
+        scopes = [None] + [{(e["relation"], e["direction"]) for e in st["scope"]} for st in steps[1:]]
+        wants = [None] + [None if st["node_types"] is None else set(st["node_types"]) for st in steps[1:]]
+
         def scope(i: int) -> set:
-            return {(e["relation"], e["direction"]) for e in steps[i]["scope"]}
+            return scopes[i]
 
         def lands(i: int, v: Any) -> bool:
-            wanted = steps[i]["node_types"]
-            return wanted is None or bool(self.types_of.get(v, set()) & set(wanted))
+            return wants[i] is None or bool(self.types_of.get(v, set()) & wants[i])
 
         def move(where: str, frm: Any, to: Any, hop: Mapping, q: Any, i: Any) -> None:
             if not _is_int(i) or not 0 < i < len(steps) or not _is_int(q) or i not in follow.get(q, ()):
@@ -1847,16 +1883,43 @@ class _Checker:
         bound = cert.get("bound")
         listed = {(st["node"], st["state"]): st["length"] for st in cert["states"]}
         reached = {e["node"]: e["length"] for e in answer.get("reached") or []}
+        plain = type(self) is _Checker
+        if plain:
+            self.hops_from(None, set())                 # the adjacency, built once if the records did not bring it
+            out, into = self._ends
+        steps_for: dict = {}             # (follow set, relation, direction) -> the steps of the set a hop matches
+        moves_at: dict = {}              # (node, follow set) -> its moves (step, hop position, edge, node), in order
         for (u, q), n in sorted(listed.items(), key=lambda x: (x[0][1], str(x[0][0]))):
             if q in accepting and ends_at(u) and not (u in reached and reached[u] <= n):
                 self.bad(f"certificate: the state ({u!r}, {q}) ends a match at {u!r}, which the answer does not give")
             if bound is not None and n + 1 >= bound:
                 continue
-            for i in sorted(follow.get(q, ())):
-                for eid, v, _ in self.hops_from(u, scope(i)):
-                    if lands(i, v) and listed.get((v, i), n + 2) > n + 1:
-                        self.bad(f"certificate: the hop {eid} moves from ({u!r}, {q}) to ({v!r}, {i}), which it does "
-                                 f"not list within {n + 1} hops")
+            if not plain:
+                for i in sorted(follow.get(q, ())):
+                    for eid, v, _ in self.hops_from(u, scope(i)):
+                        if lands(i, v) and listed.get((v, i), n + 2) > n + 1:
+                            self.bad(f"certificate: the hop {eid} moves from ({u!r}, {q}) to ({v!r}, {i}), which it "
+                                     f"does not list within {n + 1} hops")
+                continue
+            # Every hop at u read once, each matched to the steps that may follow q whose scope holds it: the moves
+            # of the loop above (step by step, each step's hops in their order), reported in that order.
+            moves = follow.get(q, ())
+            key = frozenset(moves)
+            if (u, key) not in moves_at:
+                hops = [(eid, self.edge_of[eid][1], self.edge_of[eid][2], "forward") for eid in out.get(u, ())]
+                hops += [(eid, self.edge_of[eid][0], self.edge_of[eid][2], "reverse") for eid in into.get(u, ())]
+                found = []
+                for at, (eid, v, rel, direction) in enumerate(hops):
+                    k = (key, rel, direction)
+                    if k not in steps_for:
+                        steps_for[k] = [i for i in sorted(moves) if self.in_scope(rel, direction, scope(i))]
+                    found.extend((i, at, eid, v) for i in steps_for[k] if lands(i, v))
+                moves_at[(u, key)] = sorted(found)
+            for i, _, eid, v in moves_at[(u, key)]:
+                if listed.get((v, i), n + 2) <= n + 1:
+                    continue
+                self.bad(f"certificate: the hop {eid} moves from ({u!r}, {q}) to ({v!r}, {i}), which it does "
+                         f"not list within {n + 1} hops")
 
     def derivation(self, request: Mapping, answer: Mapping) -> None:
         """A derivation against the records: each listed node's rule is its own (given: a ground; all: a node of an

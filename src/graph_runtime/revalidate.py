@@ -48,7 +48,7 @@ from .errors import RequestError
 from .projection import CONTRACT, Projection
 from .request import normalize_request
 from .result import COMPLETED, Result
-from .verify import _check
+from .verify import Records, _check
 
 HOLDS, FAILS, UNKNOWN = "holds", "fails", "unknown"
 VERDICTS = (HOLDS, FAILS, UNKNOWN)
@@ -615,7 +615,11 @@ def _recheck(ctx: SimpleNamespace) -> None:
     records = p._memo.get("records")
     if records is None:
         records = p._memo["records"] = p.to_dict()
-    args = (ctx.data, records["nodes"], records["edges"], records["type_parents"], records["relation_parents"], None)
+    checked = p._memo.get("checked_records")
+    if checked is None:                           # indexed once per projection, for every cached result checked on it
+        checked = p._memo["checked_records"] = Records(records["nodes"], records["edges"], records["type_parents"],
+                                                       records["relation_parents"])
+    args = (ctx.data, checked)
     claims = _check(*args, False)                 # what the answer says, without its proof: a contradiction refutes it
     if claims:
         out.append({"code": "answer_refuted", "problem": claims[0][:300]})
