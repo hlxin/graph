@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:graph-runtime:schema:v0.2",
-  "title": "GRAPH contract graph-runtime/v0.2",
+  "$id": "urn:graph-runtime:schema:v0.3",
+  "title": "GRAPH contract graph-runtime/v0.3",
   "description": "Requests, results, hypothesis candidates and projection snapshots of GRAPH (Graph Runtime for Analysis, Provenance, Hypotheses). Each is a definition under $defs; graph_runtime.json_schema(name) gives a schema for one of them.",
   "$defs": {
     "assessment": {
