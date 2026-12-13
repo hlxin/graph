@@ -502,16 +502,30 @@ def _path_states(p: Projection, auto: paths.Automaton) -> tuple[list, list]:
             compiled[key] = (fwd, rev, mask)
         step_of.append(compiled[key])
     relations = range(len(p._relations))
+    matched: dict[int, tuple[list[int], list[int]]] = {}    # per compiled step: the relations it matches, each side
+    for step in step_of[1:]:
+        if id(step) not in matched:
+            matched[id(step)] = ([r for r in relations if step[0][r]], [r for r in relations if step[1][r]])
     out: list = []
+    tables: dict[tuple, tuple] = {}         # states with the same moves (every state of a starred alternation) share one
     for q, moves in enumerate(auto.follow):
         if not moves:
             out.append(None)
             continue
-        by_relation = tuple(tuple(tuple((i, step_of[i][2]) for i in moves if step_of[i][flag][r]) for r in relations)
-                            for flag in (0, 1))
-        fwd = [bool(x) for x in by_relation[0]]
-        rev = [bool(x) for x in by_relation[1]]
-        out.append((_sides(p, fwd, rev), by_relation))
+        key = tuple(moves)
+        if key not in tables:
+            # Each move is filed under the relations its step matches, moves in their order: the same tables as
+            # testing every (move, relation) pair, in time linear in the moves and the relations they match.
+            lists: tuple[list[list], list[list]] = ([[] for _ in relations], [[] for _ in relations])
+            for i in moves:
+                for flag in (0, 1):
+                    for r in matched[id(step_of[i])][flag]:
+                        lists[flag][r].append((i, step_of[i][2]))
+            by_relation = tuple(tuple(tuple(x) for x in lists[flag]) for flag in (0, 1))
+            fwd = [bool(x) for x in by_relation[0]]
+            rev = [bool(x) for x in by_relation[1]]
+            tables[key] = (_sides(p, fwd, rev), by_relation)
+        out.append(tables[key])
     return out, step_of
 
 
