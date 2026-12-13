@@ -7,3 +7,4 @@ build/
 dist/
 benchmarks/runs/
 .DS_Store
+CLAUDE.local.md

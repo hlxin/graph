@@ -11,11 +11,13 @@ python3 -m pytest                                    # runtime tests (needs pyte
 PYTHONPATH=src python3 examples/synthetic_revision/run.py --check
 python3 benchmarks/bench.py --sizes small,medium     # raw results go to benchmarks/runs/ (ignored)
 python3 benchmarks/revalidation.py --nodes 10000 --edges 50000   # revalidation against recomputation
+python3 benchmarks/methanol-synthesis-pre1966/run.py --check           # the standard benchmark: methanol synthesis pre-1966, every answer checked
 PYTHONPATH=src python3 -m graph_runtime call graph_status         # the tools: call, tools, mcp, conformance
-PYTHONDONTWRITEBYTECODE=1 ../scale/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider   # SCALE parity
-PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python -m pytest integrations/states -p no:cacheprovider  # STATES parity
-PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python benchmarks/consumers.py states   # both engines, real requests
+PYTHONDONTWRITEBYTECODE=1 "$SCALE_REPO"/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider   # SCALE parity
 ```
+
+`$SCALE_REPO` is a local checkout of SCALE (`github.com/trace-ai-org/scale`). Checkouts of other applications, and
+the commands that use them, are machine-specific: they go in `CLAUDE.local.md`, which is not committed.
 
 ## Layout
 
@@ -25,13 +27,13 @@ PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python benchmarks/consumers.py sta
   (candidates), `schemas/` (the JSON Schema), `conformance/` (hand-written backend cases), `tools` / `mcp` / `cli`
   (the JSON tool surface, its MCP server and command line), `retrieval` (optional text search, needs numpy).
 - `tests/`: `oracle.py` holds the independent oracles and the random graph generator.
-- `integrations/scale/`, `integrations/states/`: the SCALE and STATES adapters (application-owned, staged here) and
-  their parity tests.
+- `integrations/`: the application adapters (application-owned, staged here, one folder each) and their parity
+  tests.
 
 ## Invariants
 
-- The runtime is standard library only and never imports an application's vocabulary (SCALE, STATES, RATES,
-  Cathanor). Application knowledge lives in that application's adapter. The one exception to standard library
+- The runtime is standard library only and never imports an application's vocabulary (SCALE or any
+  other). Application knowledge lives in that application's adapter. The one exception to standard library
   only is `retrieval`, which imports numpy inside its functions; nothing else imports `retrieval`.
 - Exact only. An interrupted result never certifies a negative: `found: false`, `complete: true` and
   `reachable(x) is False` happen only when the search finished.
@@ -50,6 +52,6 @@ copied from the engine's output. Raise `CONTRACT` in `projection.py` when a cons
 
 ## Repository
 
-`hlxin/graph` on GitHub. Commit or push only when asked. SCALE (`../scale`) and STATES (`../STATES`) are
+`hlxin/graph` on GitHub. Commit or push only when asked. Application checkouts (`$SCALE_REPO` and the others) are
 read-only from here: run their code only with `PYTHONDONTWRITEBYTECODE=1` and `-p no:cacheprovider`, and never write
-into them. A change to SCALE goes through SCALE's own process (`../scale/AGENTS.md`).
+into them. A change to SCALE goes through SCALE's own process (`$SCALE_REPO/AGENTS.md`).
