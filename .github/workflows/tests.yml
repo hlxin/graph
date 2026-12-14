@@ -30,6 +30,8 @@ jobs:
         run: python -m pytest -q
       - name: The example's outputs match a fresh run
         run: PYTHONPATH=src python examples/synthetic_revision/run.py --check
+      - name: The standard benchmark, every answer checked
+        run: python benchmarks/methanol-synthesis-pre1966/run.py --check
       - name: An installed wheel passes the conformance suite
         run: |
           python -m build --wheel --outdir dist

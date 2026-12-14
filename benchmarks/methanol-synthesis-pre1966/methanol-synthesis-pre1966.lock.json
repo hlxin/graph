@@ -1,7 +1,9 @@
 {
  "graph": "methanol-synthesis-pre1966",
  "graph_sha256": "870362ccebff886f1d1efc71fc5147d878cee9f5b85fc8eac30ee8c2338dfb1f",
- "expected_sha256": "e24af121dd45142129660886358e47a413c967a5636eff63710ce696cf8b3aa5",
+ "snapshot_sha256": "e458bc4e30fd8d6cd80abd59fcc0e3ec6c5d143512d6b92f1a5323675a591b91",
+ "expected_sha256": "0bd74570052b2c6c1a73c4b51cc9511197206640ff030c114057cc97fff765c6",
+ "licence": "CC-BY-4.0",
  "scale_commit": "829fb3a8acf94d6cbdd11c727fc1ab702a0136e3",
  "document_sha256": "959e8397e456aa3b2d270424e2200eca415208ce4ed593213d04658d0f8d90d0",
  "nodes": 4866,

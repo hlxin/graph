@@ -14,8 +14,13 @@ It writes two files next to it:
   cases without their value filters, and every generated one- and two-step chain): its rows' count and the sha256 of
   the rows, in SCALE's order. An engine GRAPH shares no code with is the oracle.
 
-``methanol-synthesis-pre1966.lock.json`` (committed) pins both by digest; ``run.py`` refuses a snapshot that does not match it unless
-told to re-pin. The graph is SCALE contributors' research data under CC-BY-4.0 (SCALE's REUSE.toml).
+SCALE hands a plan's leading steps to GRAPH unless ``SCALE_QUERY_ENGINE=scale``, so the export sets it, checks that
+SCALE then wants its own engine, and refuses any call SCALE makes into GRAPH while it computes the oracle: the oracle
+is SCALE's evaluator, never GRAPH answering itself.
+
+``methanol-synthesis-pre1966.lock.json`` (committed) pins both by digest, the structure alone and the whole snapshot
+with its origin, licence and attribution; ``run.py`` refuses a snapshot that does not match it unless told to re-pin.
+The graph is SCALE contributors' research data under CC-BY-4.0 (SCALE's REUSE.toml; ``data/NOTICE.md``).
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "integrations" / "scale"), str(ROOT / "benchmarks")]
 
 GRAPH = "methanol-synthesis-pre1966"
+ORACLE_ENGINE = "scale.pgraph_query (SCALE_QUERY_ENGINE=scale, no call into GRAPH)"
 ATTRS = {                      # the categorical fields kept, by label: what workloads filter or group on
     "Source": ("year",),
     "Claim": ("claim_kind", "claim_status"),
@@ -108,20 +114,34 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=HERE / "data")
     args = ap.parse_args(argv)
 
+    os.environ["SCALE_QUERY_ENGINE"] = "scale"       # SCALE's own evaluator: by default it hands steps to GRAPH
     import scale
     import scale_graph_adapter as adapter
-    from scale import layout, passages, pgraph, pgraph_query
+    from scale import graphcompute, graphquery, layout, passages, pgraph, pgraph_query
     from scale.util import load_doc, load_yaml
     from scale_query import generated
 
+    if graphquery.engine() != "scale" or graphquery.wanted():
+        sys.exit("SCALE would hand query steps to GRAPH: the oracle must be SCALE's own engine")
+    calls: list[str] = []
+
+    def refused(*args, **kwargs):
+        calls.append("graph")
+        raise RuntimeError("the oracle called GRAPH through SCALE")
+    graphcompute.runtime = refused                    # SCALE reaches GRAPH only through these two
+    graphquery.run_steps = refused
+
     repo = Path(os.environ.get("SCALE_REPO") or Path(scale.__file__).resolve().parents[1])
+    evaluator = Path(pgraph_query.__file__).resolve()
+    if not evaluator.is_relative_to(repo.resolve()):
+        sys.exit(f"SCALE's evaluator {evaluator} is not in the checkout {repo}: set SCALE_REPO to the code imported")
     folder = repo / layout.GRAPHS / GRAPH
     doc = load_doc(folder)
     manifest = layout.graph_manifests(repo, experimental=True)["catalysis"]
     spec = pgraph.load_spec(pgraph.pinned(manifest, (doc.get("graph") or {}).get("schema_version"), doc))
     commit = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    dirty = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--", str(folder)],
-                           capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"],     # the whole checkout: code and data
+                           capture_output=True, text=True).stdout.splitlines()
 
     graph = structure(doc, spec)
     meta = doc.get("graph") or {}
@@ -131,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
         "attribution": f"{meta.get('title')}, SCALE contributors (https://github.com/trace-ai-org/scale, "
                        f"graphs/{GRAPH}); structure only, converted by GRAPH's benchmarks/methanol-synthesis-pre1966/export.py",
         "origin": {"repository": "trace-ai-org/scale", "commit": commit, "modified": bool(dirty),
+                   "modified_paths": sorted(line[3:] for line in dirty)[:100],
+                   "evaluator": {"module": str(evaluator.relative_to(repo.resolve())), "engine": ORACLE_ENGINE},
                    "path": f"graphs/{GRAPH}", "graph_id": meta.get("graph_id"),
                    "schema": f"{meta.get('schema')} {meta.get('schema_version')}",
                    "document_sha256": passages.graph_sha256(doc)},
@@ -158,7 +180,9 @@ def main(argv: list[str] | None = None) -> int:
             continue
         rows = [[sorted(dict(r["bound"]).items()), list(r["links"])] for r in answer["rows"]]
         expected.append({"name": name, "kind": kind, "steps": len(request["steps"]), "request": request,
-                         "oracle": {"engine": "scale.pgraph_query", "rows": len(rows), "sha256": rows_digest(rows)}})
+                         "oracle": {"engine": ORACLE_ENGINE, "rows": len(rows), "sha256": rows_digest(rows)}})
+    if calls:
+        sys.exit("the oracle called GRAPH")
     oracle = {"kind": "graph_runtime.benchmark.expected", "graph": GRAPH, "graph_sha256": graph_digest,
               "scale_commit": commit, "plans": expected, "skipped": skipped}
 
@@ -169,7 +193,8 @@ def main(argv: list[str] | None = None) -> int:
     (args.out / "expected.json").write_text(       # one plan per line: diffs between exports stay readable
         json.dumps({k: v for k, v in oracle.items() if k != "plans"}, ensure_ascii=False)[:-1] + ', "plans": [\n'
         + ",\n".join(json.dumps(x, ensure_ascii=False, sort_keys=True) for x in oracle["plans"]) + "\n]}\n")
-    lock = {"graph": GRAPH, "graph_sha256": graph_digest, "expected_sha256": sha256(oracle),
+    lock = {"graph": GRAPH, "graph_sha256": graph_digest, "snapshot_sha256": sha256(snapshot),
+            "expected_sha256": sha256(oracle), "licence": snapshot["licence"],
             "scale_commit": commit, "document_sha256": snapshot["origin"]["document_sha256"],
             "nodes": len(graph["nodes"]), "edges": len(graph["edges"]), "plans": len(expected)}
     (HERE / "methanol-synthesis-pre1966.lock.json").write_text(json.dumps(lock, indent=1) + "\n")
