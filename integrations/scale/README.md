@@ -13,5 +13,5 @@ They match SCALE's own engine and lifecycle on SCALE's documents. [docs/SCALE_IN
 describes the mapping and the parity results.
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 ../scale/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider -s
+PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider -s
 ```

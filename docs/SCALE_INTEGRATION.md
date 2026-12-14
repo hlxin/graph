@@ -184,7 +184,7 @@ These are SCALE's scientific definitions and answer semantics, and GRAPH reprodu
 ## Running the tests
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 ../scale/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider -s
+PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider -s
 ```
 
 The tests run in SCALE's environment, because they import `scale`. They read the checkout the imported package

@@ -163,12 +163,13 @@ uv run --extra dev pytest              # the same, in an isolated environment
 python examples/synthetic_revision/run.py --check
 ```
 
-The SCALE and STATES integration tests run in each application's environment, from checkouts beside this one, and
+The SCALE and STATES integration tests run in each application's environment, from its checkout (`$SCALE_REPO` and
+`$STATES_REPO`, the variables the tests also read; without them, the checkout the installed package comes from), and
 only read them ([docs/SCALE_INTEGRATION.md](docs/SCALE_INTEGRATION.md), [docs/STATES_INTEGRATION.md](docs/STATES_INTEGRATION.md)):
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 ../scale/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider
-PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python -m pytest integrations/states -p no:cacheprovider
+PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider
+PYTHONDONTWRITEBYTECODE=1 $STATES_REPO/.venv/bin/python -m pytest integrations/states -p no:cacheprovider
 ```
 
 The benchmarks are in `benchmarks/` ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)).

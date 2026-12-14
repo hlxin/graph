@@ -109,7 +109,7 @@ GRAPH reproduces none of STATES's definitions:
 ## Running the tests
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python -m pytest integrations/states -p no:cacheprovider -s
+PYTHONDONTWRITEBYTECODE=1 $STATES_REPO/.venv/bin/python -m pytest integrations/states -p no:cacheprovider -s
 ```
 
 The tests run in STATES's environment, because they import `states` and ASE. They take about two and a half minutes.

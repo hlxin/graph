@@ -24,12 +24,18 @@ application's environment (they import it, and read its checkout without writing
 
 - SCALE: competency-question chains and plans of any tree shape row for row, records resting on retractions (all or
   in part), and evidence search hit for hit ([SCALE_INTEGRATION.md](SCALE_INTEGRATION.md)); and every generated one-
-  and two-step plan on the methanol-synthesis graphs, row for row ([PERFORMANCE.md](PERFORMANCE.md)).
+  and two-step plan on the methanol-synthesis graphs, row for row ([PERFORMANCE.md](PERFORMANCE.md)). Evidence search
+  no longer matches: SCALE's words are now `scale-hash-v2` (formulas keep their case), which GRAPH's retrieval does not
+  have yet; its parity tests are marked as expected failures until it does.
+- The methanol synthesis pre-1966 benchmark: every answer against an oracle that shares no code with the engine, and
+  through the verifier ([benchmarks/methanol-synthesis-pre1966](../benchmarks/methanol-synthesis-pre1966/README.md)).
 - STATES: context extraction, image for image, with relations, ports and limits ([STATES_INTEGRATION.md](STATES_INTEGRATION.md)).
 
+`$SCALE_REPO` and `$STATES_REPO` are the applications' checkouts.
+
 ```bash
-PYTHONDONTWRITEBYTECODE=1 ../scale/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider
-PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python -m pytest integrations/states -p no:cacheprovider
+PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python -m pytest integrations/scale -p no:cacheprovider
+PYTHONDONTWRITEBYTECODE=1 $STATES_REPO/.venv/bin/python -m pytest integrations/states -p no:cacheprovider
 ```
 
 ## What this does not show

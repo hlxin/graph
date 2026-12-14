@@ -1,8 +1,8 @@
 """Measure real consumer requests with both engines: the application's own code and GRAPH through the staged adapter,
 on the application's own records, checking that both give the same answer.
 
-    PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python benchmarks/consumers.py states
-    PYTHONDONTWRITEBYTECODE=1 ../scale/.venv/bin/python benchmarks/consumers.py scale
+    PYTHONDONTWRITEBYTECODE=1 $STATES_REPO/.venv/bin/python benchmarks/consumers.py states
+    PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python benchmarks/consumers.py scale
 
 Each run reads the consumer's checkout (read-only), takes the best of a few repetitions per request, and writes the
 raw timings to benchmarks/runs/ (not committed). GRAPH's time is split into building the projection (once per

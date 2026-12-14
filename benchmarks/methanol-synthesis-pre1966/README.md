@@ -25,7 +25,7 @@ contributors' research data under CC-BY-4.0, not the repository's MIT licence ([
 `export.py` makes it from a SCALE checkout, with SCALE's environment (SCALE is only read):
 
 ```bash
-SCALE_REPO=$SCALE PYTHONDONTWRITEBYTECODE=1 $SCALE/.venv/bin/python benchmarks/methanol-synthesis-pre1966/export.py
+SCALE_REPO=$SCALE_REPO PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python benchmarks/methanol-synthesis-pre1966/export.py
 ```
 
 SCALE hands a plan's leading steps to GRAPH unless `SCALE_QUERY_ENGINE=scale`; the export sets it and refuses any

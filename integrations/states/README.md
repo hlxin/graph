@@ -10,5 +10,5 @@ periodic images. It matches `states.context.extract_context` on STATES's records
 [docs/STATES_INTEGRATION.md](../../docs/STATES_INTEGRATION.md) describes the mapping and the parity results.
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python -m pytest integrations/states -p no:cacheprovider -s
+PYTHONDONTWRITEBYTECODE=1 $STATES_REPO/.venv/bin/python -m pytest integrations/states -p no:cacheprovider -s
 ```

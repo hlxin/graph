@@ -2,7 +2,7 @@
 
 Run it with SCALE's environment (SCALE is only read)::
 
-    PYTHONDONTWRITEBYTECODE=1 ../scale/.venv/bin/python benchmarks/scale_query.py [--repeat 3] [--copies 16]
+    PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python benchmarks/scale_query.py [--repeat 3] [--copies 16]
 
 SCALE answers a plan with ``scale.pgraph_query.run(doc, spec, structural(plan), graph=index)``: every row with its
 evidence (and a deep copy of the answer, which its API returns). GRAPH answers the same plan as a pattern request

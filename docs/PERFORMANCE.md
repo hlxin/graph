@@ -7,8 +7,8 @@ workload's identity, the versions and raw results (written to `benchmarks/runs/`
 ```bash
 python3 benchmarks/bench.py --sizes small,medium            # every phase on random multigraphs, parity with NetworkX
 python3 benchmarks/revalidation.py --nodes 10000 --edges 50000   # revalidating cached results against rerunning them
-PYTHONDONTWRITEBYTECODE=1 ../scale/.venv/bin/python benchmarks/scale_query.py      # GRAPH against SCALE's query engine
-PYTHONDONTWRITEBYTECODE=1 ../STATES/.venv/bin/python benchmarks/consumers.py states # GRAPH against STATES's contexts
+PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python benchmarks/scale_query.py      # GRAPH against SCALE's query engine
+PYTHONDONTWRITEBYTECODE=1 $STATES_REPO/.venv/bin/python benchmarks/consumers.py states # GRAPH against STATES's contexts
 ```
 
 Absolute times depend on the machine and its load; compare columns of the same run.

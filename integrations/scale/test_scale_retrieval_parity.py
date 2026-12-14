@@ -1,5 +1,5 @@
-"""Parity with SCALE's evidence search (scale.passages) on SCALE's public methanol-synthesis example: 55 public-domain
-sources, their quotes and their page texts.
+"""Parity with SCALE's evidence search (scale.passages) on SCALE's methanol synthesis pre-1966 graph (until SCALE's
+9ccfbc9, its public methanol-synthesis example): its sources' quotes and page texts.
 
 GRAPH's index, built with SCALE's words (``adapter.tokenizer``), must hold SCALE's vectors byte for byte and its
 inverted index, compute the same BM25 and cosine scores bit for bit, and return the same hits in the same order for
@@ -20,6 +20,14 @@ import scale_graph_adapter as adapter
 
 np = pytest.importorskip("numpy")
 
+# SCALE has moved on (its 829fb3a): its evidence search is scale-hash-v2, where a chemical formula or element symbol
+# keeps its case (CO, carbon monoxide, is not Co, cobalt) and a lower-case query word also matches the cased forms
+# the index holds (passages.Index.cased, expand); and its public example, with the page texts, was removed (9ccfbc9:
+# one methanol graph). GRAPH's retrieval has neither rule yet, so its words, vectors and scores differ. Strict: once
+# GRAPH matches SCALE again, these pass and the mark must go.
+pytestmark = pytest.mark.xfail(strict=True, reason="SCALE's scale-hash-v2 words (cased formulas, query expansion) "
+                               "are not in GRAPH's retrieval yet; SCALE's page texts were removed")
+
 MODES = ("hybrid", "vector", "keyword", "rrf")
 FIXED_QUERIES = ["sulphur poisons the copper catalyst", "copper zinc oxide", "zinc oxide", "sulfur poisoning",
                  "catalyst", "Cu", "CO2 hydrogenation", "methanol synthesis at 300 atm", "Cu/ZnO/Al2O3",
@@ -31,7 +39,7 @@ def public(scale_repo):
     from scale import layout, pgraph
     from scale.passages import Index, evidence_items
     from scale.util import load_doc
-    folder = scale_repo / "examples" / "methanol-synthesis-public"
+    folder = scale_repo / "graphs" / "methanol-synthesis-pre1966"
     doc = load_doc(folder)
     manifest = layout.graph_manifests(scale_repo, experimental=True)["catalysis"]
     spec = pgraph.load_spec(pgraph.pinned(manifest, doc["graph"].get("schema_version"), doc))
