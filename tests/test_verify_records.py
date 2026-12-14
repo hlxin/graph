@@ -1,12 +1,16 @@
 """The verifier's shared index (verify.Records) finds the same problems, in the same order, as indexing the records for
 each check; it copies what it reads; and a regular path certificate, read hop by hop, reports what reading it step by
-step reports (the first problem names a broken certificate in revalidation, so the order is part of the answer)."""
+step reports (the first problem names a broken certificate in revalidation, so the order is part of the answer).
+Also the engine's regular path move tables, against their definition."""
 
 import random
 
 import pytest
 
-from graph_runtime import COMPLETED, Projection, execute, verify_result
+from graph_runtime import COMPLETED, Projection, execute, paths, verify_result
+from graph_runtime.engine import _path_states, _scope, _sides, _types
+from graph_runtime.periodic import PeriodicProjection
+from graph_runtime.request import normalize_request
 from graph_runtime.verify import Records, _path_automaton
 from oracle import RELATIONS, TYPES, node_id
 from test_regular_path import cases
@@ -64,7 +68,8 @@ def test_shared_records_find_the_same_problems_in_the_same_order():
             continue
         shared = Records(nodes, edges, hier.get("type_parents"), hier.get("relation_parents"))
         full = execute(p, {**raw, "projection": p.identity})
-        less = [e for e in edges if e["id"] != rng.choice(edges)["id"]]
+        gone = rng.choice(edges)["id"]                      # one edge removed: some certificates now miss a move
+        less = [e for e in edges if e["id"] != gone]
         q = Projection.build(nodes=nodes, edges=less, relations=RELATIONS, node_types=TYPES, **hier)
         part = execute(q, {**raw, "projection": q.identity})
         assert full.status == part.status == COMPLETED
@@ -93,11 +98,108 @@ def test_records_copy_what_they_read():
 
 
 def test_records_or_nodes_and_edges_not_both():
-    nodes, edges = ["a"], []
-    p = Projection.build(nodes=nodes, edges=edges)
+    nodes, edges = ["a", "b"], [{"id": "e", "source": "a", "target": "b", "relation": "R"}]
+    p = Projection.build(nodes=nodes, edges=edges, relations=["R"])
     res = execute(p, p.request("reachability", sources=["a"], scope=[("R", "forward")]))
+    assert res.status == COMPLETED and res.answer["count"] == 2
     with pytest.raises(TypeError):
         verify_result(res)
     with pytest.raises(TypeError):
+        verify_result(res, nodes=nodes)
+    with pytest.raises(TypeError):
         verify_result(res, nodes=nodes, edges=edges, records=Records(nodes, edges))
+    with pytest.raises(TypeError):
+        verify_result(res, records=Records(nodes, edges), dimensions=1)
+    with pytest.raises(TypeError):
+        verify_result(res, records={"nodes": nodes, "edges": edges})
     assert verify_result(res, records=Records(nodes, edges)) == []
+    assert verify_result(res, records=Records(nodes, edges[:0]))          # the hop's edge is not in these records
+
+
+def test_malformed_records_are_reported_not_raised():
+    """In the nodes/edges form, records that cannot be indexed are a problem, as before the shared index, and only
+    once the result's own invariants hold; Records itself raises."""
+    nodes, edges = ["a", "b"], [{"id": "e", "source": "a", "target": "b", "relation": "R"}]
+    p = Projection.build(nodes=nodes, edges=edges)
+    res = execute(p, p.request("reachability", sources=["a"], scope=[("R", "forward")]))
+    assert verify_result(res, nodes=["a"], edges=[{}]) == ["malformed result (KeyError: 'id')"]
+    assert verify_result(res, nodes=["a"], edges=[{"id": "x"}]) == ["malformed result (KeyError: 'source')"]
+    assert verify_result(res, nodes=[{"id": "a", "types": 5}], edges=[]) == \
+        ["malformed result (TypeError: 'int' object is not iterable)"]
+    with pytest.raises(KeyError):
+        Records(["a"], [{}])
+    broken = {**res.to_dict(), "status": "nonsense"}       # the result's invariants are reported before any indexing
+    assert verify_result(broken, nodes=["a"], edges=[{}]) == verify_result(broken, nodes=nodes, edges=edges) != []
+
+
+def test_periodic_records_copy_what_they_read():
+    """A periodic cell's shifts and a node's types are copied too: changing the caller's lists after indexing changes
+    neither what a check accepts nor what it refutes."""
+    nodes = [{"id": "a", "types": ["T"]}]
+    edges = [{"id": "e", "source": "a", "target": "a", "relation": "R", "shift": [1]}]
+    p = PeriodicProjection.build(nodes=nodes, edges=edges, dimensions=1)
+    req = {"operation": "reachability", "sources": ["a@0"], "scope": [{"relation": "R", "direction": "forward"}],
+           "max_depth": 1}
+    res = execute(p, {**req, "projection": p.identity})
+    assert res.status == COMPLETED and [r["node"] for r in res.answer["reached"]] == ["a@0", "a@1"]
+    shared = Records(nodes, edges, dimensions=1)
+    assert verify_result(res, records=shared) == []
+    edges[0]["shift"][0] = 2                                 # the caller's cell changes after indexing
+    nodes[0]["types"].append("U")
+    assert verify_result(res, records=shared) == []
+    assert verify_result(res, records=shared) == []          # and again: each check reads the same copy
+    assert verify_result(res, nodes=nodes, edges=edges, dimensions=1)   # the changed cell refutes it
+    moved = PeriodicProjection.build(nodes=nodes, edges=edges, dimensions=1)
+    other = execute(moved, {**req, "projection": moved.identity})
+    assert verify_result(other, records=shared)              # an answer for the changed cell does not pass
+
+
+def move_tables(p, auto):
+    """``by_relation`` by its definition: for each state with moves, each relation and direction, every move whose step
+    matches it, in ascending state order, with that step's type mask: every (move, relation) pair tested."""
+    out = []
+    for q, moves in enumerate(auto.follow):
+        if not moves:
+            out.append(None)
+            continue
+        tables = ([], [])
+        for flag in (0, 1):
+            for r in range(len(p._relations)):
+                row = []
+                for i in sorted(moves):
+                    step = auto.steps[i]
+                    marks = _scope(p, step["scope"], "scope")[flag]
+                    mask = None if step["node_types"] is None else _types(p, step["node_types"], "node_types")
+                    if marks[r]:
+                        row.append((i, mask))
+                tables[flag].append(tuple(row))
+        out.append((tuple(tables[0]), tuple(tables[1])))
+    return out
+
+
+def test_move_tables_match_their_definition():
+    """The engine files each move under the relations its step matches, and shares one table (and one set of hop
+    sides) among states with the same moves: the same tables as testing every move against every relation."""
+    rng = random.Random("move-tables")
+    shared = 0
+    for nodes, edges, hier, p, raw in cases(rng, 600, max_nodes=6, max_edges=12):
+        req = normalize_request({**raw, "projection": p.identity})
+        auto = paths.automaton(req["path"])
+        states, _ = _path_states(p, auto)
+        want = move_tables(p, auto)
+        assert [None if s is None else s[1] for s in states] == want, raw["path"]
+        for q, s in enumerate(states):
+            if s is None:
+                continue
+            fwd = [bool(x) for x in want[q][0]]
+            rev = [bool(x) for x in want[q][1]]
+            assert [side[2] for side in s[0]] == [fwd, rev]
+            assert [side[1:] for side in s[0]] == [side[1:] for side in _sides(p, fwd, rev)]
+        keys = {}
+        for q, moves in enumerate(auto.follow):
+            if moves:
+                keys.setdefault(tuple(moves), []).append(states[q])
+        for group in keys.values():
+            assert all(x is group[0] for x in group)
+            shared += len(group) > 1
+    assert shared >= 50

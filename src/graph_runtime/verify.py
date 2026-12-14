@@ -20,7 +20,8 @@ from __future__ import annotations
 
 import heapq
 from collections import deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from copy import deepcopy
 from fractions import Fraction
 from math import gcd
 from typing import Any
@@ -46,24 +47,29 @@ def verify_result(result: Result | Mapping, *, nodes: Iterable[Any] | None = Non
     if records is None:
         if nodes is None or edges is None:
             raise TypeError("verify_result needs the records: nodes and edges, or records")
-        records = Records(nodes, edges, type_parents, relation_parents, dimensions)
-    elif nodes is not None or edges is not None or type_parents is not None or relation_parents is not None \
+        # indexed inside the check, after the result's own invariants: malformed records are reported, not raised
+        return _check(result, lambda: Records(nodes, edges, type_parents, relation_parents, dimensions), True)
+    if nodes is not None or edges is not None or type_parents is not None or relation_parents is not None \
             or dimensions is not None:
         raise TypeError("verify_result takes records, or nodes and edges (with hierarchies), not both")
+    if not isinstance(records, Records):
+        raise TypeError("records: a graph_runtime.verify.Records")
     return _check(result, records, True)
 
 
 class Records:
     """Input records indexed once, for checking many results against them (``verify_result(result,
-    records=...)``). It copies what it reads, so later changes to the caller's records do not reach it, and it reads
-    them with plain lookups only: no integer remapping, nothing from the engine. Building it costs what one check
-    used to spend indexing; each check then reads the indexes and changes none of them."""
+    records=...)``). It deep-copies what it reads (a periodic edge's ``shift`` and a node's ``types`` included), so
+    later changes to the caller's records do not reach it, and it reads them with plain lookups only: no integer
+    remapping, nothing from the engine. Building it costs what one check used to spend indexing; each check then reads
+    the indexes and changes none of them. Malformed records raise here (``KeyError``, ``TypeError``); the
+    ``nodes``/``edges`` form of :func:`verify_result` reports them as a problem instead."""
 
     def __init__(self, nodes: Iterable[Any], edges: Iterable[Mapping],
                  type_parents: Mapping[str, Iterable[str]] | None = None,
                  relation_parents: Mapping[str, Iterable[str]] | None = None, dimensions: int | None = None):
-        self.nodes = tuple(n if isinstance(n, str) else dict(n) for n in nodes)
-        self.edges = tuple(dict(e) for e in edges)
+        self.nodes = tuple(n if isinstance(n, str) else deepcopy(dict(n)) for n in nodes)
+        self.edges = tuple(deepcopy(dict(e)) for e in edges)
         self.dimensions = dimensions
         self.type_up = _ancestors(type_parents)
         self.relation_up = _ancestors(relation_parents)
@@ -79,14 +85,16 @@ class Records:
                 *(self.type_up.get(t, ()) for t in declared))
         out, into = self.ends
         for e in self.edges:
-            self.edge_of[e["id"]] = (e["source"], e["target"], e["relation"])
-            out.setdefault(e["source"], []).append(e["id"])
-            into.setdefault(e["target"], []).append(e["id"])
+            eid = e["id"]                      # read first: a malformed edge reports its missing id first
+            self.edge_of[eid] = (e["source"], e["target"], e["relation"])
+            out.setdefault(e["source"], []).append(eid)
+            into.setdefault(e["target"], []).append(eid)
 
 
-def _check(result: Result | Mapping, records: Records, proofs: bool) -> list[str]:
+def _check(result: Result | Mapping, records: "Records | Callable[[], Records]", proofs: bool) -> list[str]:
     """verify_result; with ``proofs`` false, only what the answer claims is checked, not its certificate (what
-    revalidation tells apart: a claim the records contradict refutes the answer, a broken proof does not)."""
+    revalidation tells apart: a claim the records contradict refutes the answer, a broken proof does not).
+    ``records`` may be a function that indexes them, called only once the result's own invariants hold."""
     try:
         data = dict(result._data) if isinstance(result, Result) else dict(result)      # read, never changed
         problems = contract_problems(data)
@@ -95,6 +103,8 @@ def _check(result: Result | Mapping, records: Records, proofs: bool) -> list[str
         answer, request = data.get("answer"), data.get("request")
         if not isinstance(request, Mapping):
             return ["a completed or interrupted result carries its normalized request"]
+        if not isinstance(records, Records):
+            records = records()
         edges = list(records.edges)
         if records.periodic:
             from .periodic import PeriodicRecords, _ImageTypes, _LiftedEdges
