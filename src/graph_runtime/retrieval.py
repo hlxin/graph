@@ -9,8 +9,9 @@ hits, in the same order, with the same scores, on every machine.
 Needs numpy (``pip install 'graph-runtime-sci[retrieval]'``). Nothing else in GRAPH imports it.
 
 * :class:`Tokenizer`: lower-cased words, plus what an application adds for its vocabulary. Aliases are
-  case-sensitive (a formula and its name: CO is carbon monoxide, Co cobalt) and variants are spellings. Its id is
-  the digest of its settings.
+  case-sensitive (a formula and its name: CO is carbon monoxide, Co cobalt) and variants are spellings. Words that
+  match the application's ``cased`` pattern keep their case (CO and Co stay two words); a lower-case query word then
+  also searches the cased forms an index holds ("co" searches CO and Co). Its id is the digest of its settings.
 * :class:`HashEmbedder`: the default vectors. They need no model and are deterministic. Each word, its character
   4-grams (robust to OCR errors) and each pair of adjacent words are hashed into ``dim`` signed dimensions with
   sublinear weights. Any object with an ``id`` and ``encode(texts) -> float array`` can embed instead (a neural
@@ -82,10 +83,14 @@ class Tokenizer:
     ``aliases`` maps a case-sensitive whole word (a formula, a symbol) to text added after it: with
     ``{"Cu": "copper"}``, "Cu" also matches "copper". ``variants`` maps a lower-cased word to words added after it,
     such as a spelling (``{"sulphur": "sulfur"}``). ``word`` is the regular expression of one word, matched without
-    regard to case and without capturing groups. ``id`` is the digest of all three, and an index records it."""
+    regard to case and without capturing groups. ``cased``, a regular expression matched case-sensitively against a
+    whole word: a word it matches keeps its case and takes no variant (a formula: CO, carbon monoxide, is not Co,
+    cobalt), and an :class:`Index` expands a lower-case query word with the cased forms it holds (:meth:`expand`).
+    ``id`` is the digest of all of them (``cased`` only when given, so a tokenizer without it keeps its id), and an
+    index records it."""
 
     def __init__(self, *, aliases: Mapping[str, str] | None = None, variants: Mapping[str, str] | None = None,
-                 word: str = WORD):
+                 word: str = WORD, cased: str | None = None):
         self.aliases = _text_map(aliases, "aliases", lower=False)
         self.variants = _text_map(variants, "variants", lower=True)
         try:
@@ -95,17 +100,30 @@ class Tokenizer:
         if self._word.groups:
             raise RetrievalError("invalid_tokenizer", "word has capturing groups; use (?:...)")
         self.word = word
+        self._cased = None
+        if cased is not None:
+            try:
+                self._cased = re.compile(cased)
+            except (re.error, TypeError) as e:
+                raise RetrievalError("invalid_tokenizer", f"cased is not a regular expression: {e}") from e
+        self.cased = cased
         self._alias = (re.compile(r"\b(" + "|".join(map(re.escape, sorted(self.aliases, key=len, reverse=True)))
                                   + r")\b") if self.aliases else None)
-        self.config = {"word": word, "aliases": self.aliases, "variants": self.variants}
+        self.config = {"word": word, "aliases": self.aliases, "variants": self.variants,
+                       **({"cased": cased} if cased is not None else {})}
         self.id = digest({"kind": "graph_runtime_tokenizer", "version": 1, **self.config})
 
     def tokens(self, text: str) -> list[str]:
-        """The words of ``text``, each lower-cased and followed by what its alias or variant adds."""
+        """The words of ``text``, each lower-cased (unless ``cased`` matches it) and followed by what its alias or
+        variant adds."""
         if self._alias is not None:
             text = self._alias.sub(lambda m: f"{m.group(1)} {self.aliases[m.group(1)]}", text)
         out = []
+        cased = self._cased
         for w in self._word.findall(text):
+            if cased is not None and cased.fullmatch(w):
+                out.append(w)
+                continue
             lw = w.lower()
             out.append(lw)
             alt = self.variants.get(lw)
@@ -113,8 +131,13 @@ class Tokenizer:
                 out.extend(alt.split())
         return out
 
+    def is_cased(self, word: str) -> bool:
+        """Whether ``word`` keeps its case (``cased`` matches all of it)."""
+        return self._cased is not None and self._cased.fullmatch(word) is not None
+
     def __repr__(self) -> str:
-        return f"Tokenizer({len(self.aliases)} aliases, {len(self.variants)} variants, {self.id[:19]})"
+        cased = ", cased" if self._cased is not None else ""
+        return f"Tokenizer({len(self.aliases)} aliases, {len(self.variants)} variants{cased}, {self.id[:19]})"
 
 
 class HashEmbedder:
@@ -359,6 +382,13 @@ class Index:
         self._embedder_config = embedder_config
         self.vocab, self.indptr, self.post_item, self.post_count, self.lengths = terms or _terms(items, tokenizer)
         self.term_id = {w: i for i, w in enumerate(self.vocab)}
+        # with a cased tokenizer, each cased word the index holds under its lower-case form, in vocabulary order
+        # (co: CO and Co), so a query typed in lower case still finds it (both, when lower case cannot tell them apart)
+        self.cased: dict[str, list[str]] = {}
+        if tokenizer.cased is not None:
+            for w in self.vocab:
+                if w != w.lower() and tokenizer.is_cased(w):
+                    self.cased.setdefault(w.lower(), []).append(w)
         n = len(items)
         self.avg = (int(self.lengths.sum()) / n) if n else 0.0
         self.norms = np.ones(n)
@@ -491,12 +521,21 @@ class Index:
                    embedder_config=hash_config, items_sha256=items_sha256, rebuilt=tuple(rebuilt))
 
     # ------------------------------------------------------------------------------------------ scores
+    def expand(self, query: str) -> str:
+        """``query`` followed by the cased forms the index holds of each of its lower-case words ("cu" adds "Cu";
+        "co" adds "CO" and "Co", which a lower-case query cannot tell apart), with a cased tokenizer; otherwise
+        ``query``. Both scores read the expanded query."""
+        if not self.cased:
+            return query
+        extra = [v for w in self.tokenizer._word.findall(query) if w == w.lower() for v in self.cased.get(w, ())]
+        return f"{query} {' '.join(extra)}" if extra else query
+
     def bm25(self, query: str, k1: float = 1.2, b: float = 0.75):
-        """Each item's BM25 score for ``query`` (its words in sorted order, each once)."""
+        """Each item's BM25 score for ``query`` (its words, expanded, in sorted order, each once)."""
         np = _np()
         n = len(self.items)
         s = np.zeros(n)
-        for w in sorted(set(self.tokenizer.tokens(query))):
+        for w in sorted(set(self.tokenizer.tokens(self.expand(query)))):
             t = self.term_id.get(w)
             if t is None:
                 continue
@@ -508,8 +547,9 @@ class Index:
         return s
 
     def cosine(self, query: str, embedder: Any = None):
-        """Each item's cosine with ``query``, both as int8 vectors."""
+        """Each item's cosine with ``query`` (expanded), both as int8 vectors."""
         np = _np()
+        query = self.expand(query)
         emb = embedder if embedder is not None else self.embedder
         if emb is None:
             raise RetrievalError("needs_embedder", f"the index was built with {self.embedder_id}: pass that embedder")

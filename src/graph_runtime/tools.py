@@ -164,6 +164,9 @@ TOOLS: list[dict] = [
             "records": {"type": "array", "items": {"type": "string"}, "description": "Search only these records' "
                                                                                     "items."},
             "aliases": {"type": "object"}, "variants": {"type": "object"},
+            "cased": {"type": "string", "description": "A regular expression: a whole word it matches (case-"
+                                                       "sensitively) keeps its case, and a lower-case query word also "
+                                                       "searches the cased forms the items hold."},
             "projection": _PROJECTION}},
     },
     {
@@ -379,7 +382,8 @@ class GraphToolkit:
 
     def _graph_search(self, query: str, items: list | None = None, index: str | None = None, k: int = 10,
                       mode: str = "hybrid", records: list | None = None, aliases: Mapping | None = None,
-                      variants: Mapping | None = None, projection: Mapping | None = None) -> dict:
+                      variants: Mapping | None = None, cased: str | None = None,
+                      projection: Mapping | None = None) -> dict:
         from .retrieval import HashEmbedder, Index, Tokenizer, seeds
         if (items is None) == (index is None):
             raise ToolError("invalid_arguments", "give items or an index, one of them")
@@ -388,7 +392,7 @@ class GraphToolkit:
             if ix is None:
                 ix = Index.load(Path(index).expanduser())
         else:
-            words = Tokenizer(aliases=aliases, variants=variants)
+            words = Tokenizer(aliases=aliases, variants=variants, cased=cased)
             ix = Index.build(items, tokenizer=words, embedder=HashEmbedder(words))
         self._keep(self.indexes, ix.index_id, ix)
         hits = ix.search(query, k=k, mode=mode, records=records)

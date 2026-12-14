@@ -321,11 +321,27 @@ def resting_records(doc: Mapping, spec: Mapping) -> dict:
 # SCALE's search (scale.passages) as GRAPH retrieval: SCALE's words (its word pattern, formula aliases and spelling
 # variants) as a GRAPH tokenizer, and its evidence items as the items. Which items a document has and who may read
 # them (access) stay with SCALE; GRAPH ranks them.
+def formula_pattern() -> str:
+    """SCALE's ``passages.is_formula`` as a regular expression GRAPH's tokenizer matches against a whole word: one or
+    more element symbols (SCALE's ``ELEMENTS``), each with an optional count, at least two characters, and not one of
+    the words SCALE reads as English (``NOT_FORMULAS``: In, As, No, IS, OF, ...). A lower-case letter belongs to the
+    capital before it, so the symbols split one way only, as ``is_formula`` splits them."""
+    import re
+    from scale import passages
+    symbols = "|".join(map(re.escape, sorted(passages.ELEMENTS, key=lambda x: (-len(x), x))))
+    words = "|".join(map(re.escape, sorted(passages.NOT_FORMULAS)))
+    return rf"(?!(?:{words})\Z)(?=..)(?:(?:{symbols})\d*)+"
+
+
 def tokenizer():
-    """SCALE's words: its word pattern, its formula aliases (case-sensitive) and its spelling variants."""
+    """SCALE's words: its word pattern, its formula aliases (case-sensitive) and its spelling variants; and, when
+    SCALE's default embedder keeps formulas in their case (scale-hash-v2), its formulas and element symbols as cased
+    words (CO, carbon monoxide, is not Co, cobalt), a lower-case query word also finding them."""
     from graph_runtime.retrieval import Tokenizer
     from scale import passages
-    return Tokenizer(aliases=passages.FORMULAS, variants=passages.SPELLING, word=passages.WORD.pattern)
+    formulas = getattr(passages, "formula_words", None)
+    cased = formula_pattern() if formulas is not None and formulas(passages.DEFAULT_EMBEDDER) else None
+    return Tokenizer(aliases=passages.FORMULAS, variants=passages.SPELLING, word=passages.WORD.pattern, cased=cased)
 
 
 def evidence_index(doc: Mapping):

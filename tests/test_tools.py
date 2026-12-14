@@ -104,6 +104,17 @@ def test_search_names_the_nodes_a_traversal_starts_from(kit, tmp_path):
     assert kit.call("graph_search", {"query": "x"})["error"]["code"] == "invalid_arguments"
 
 
+def test_search_keeps_the_case_of_the_words_it_is_told_to(kit):
+    pytest.importorskip("numpy")
+    items = [{"id": "a", "text": "CO poisons it"}, {"id": "b", "text": "Co on silica"}]
+    call = lambda q, **kw: [h["id"] for h in kit.call("graph_search", {"query": q, "items": items, "mode": "keyword",  # noqa: E731
+                                                                       **kw})["hits"]]
+    assert sorted(call("CO")) == ["a", "b"]                   # lower-cased: one word
+    assert call("CO", cased=r"[A-Z][A-Za-z]*") == ["a"]
+    assert sorted(call("co", cased=r"[A-Z][A-Za-z]*")) == ["a", "b"]
+    assert kit.call("graph_search", {"query": "x", "items": items, "cased": "[A-"})["error"]["code"] == "invalid_tokenizer"
+
+
 def test_the_conformance_suite_runs_as_a_tool(kit):
     report = kit.call("graph_conformance")
     assert report["failures"] == [] and report["passed"] == report["cases"] >= 74

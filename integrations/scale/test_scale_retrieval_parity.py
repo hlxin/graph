@@ -1,5 +1,11 @@
 """Parity with SCALE's evidence search (scale.passages) on SCALE's methanol synthesis pre-1966 graph (until SCALE's
-9ccfbc9, its public methanol-synthesis example): its sources' quotes and page texts.
+9ccfbc9, its public methanol-synthesis example): its sources' quotes, and its page texts where the checkout holds them
+(SCALE keeps them local), else pages made of the quotes.
+
+SCALE's words are scale-hash-v2: a chemical formula or element symbol keeps its case (CO, carbon monoxide, is not Co,
+cobalt), and a lower-case query word also searches the cased forms an index holds. GRAPH gets them as settings
+(``adapter.tokenizer()``: ``cased`` is SCALE's ``is_formula`` as a pattern), so the lower-case queries below
+exercise the expansion.
 
 GRAPH's index, built with SCALE's words (``adapter.tokenizer``), must hold SCALE's vectors byte for byte and its
 inverted index, compute the same BM25 and cosine scores bit for bit, and return the same hits in the same order for
@@ -20,18 +26,11 @@ import scale_graph_adapter as adapter
 
 np = pytest.importorskip("numpy")
 
-# SCALE has moved on (its 829fb3a): its evidence search is scale-hash-v2, where a chemical formula or element symbol
-# keeps its case (CO, carbon monoxide, is not Co, cobalt) and a lower-case query word also matches the cased forms
-# the index holds (passages.Index.cased, expand); and its public example, with the page texts, was removed (9ccfbc9:
-# one methanol graph). GRAPH's retrieval has neither rule yet, so its words, vectors and scores differ. Strict: once
-# GRAPH matches SCALE again, these pass and the mark must go.
-pytestmark = pytest.mark.xfail(strict=True, reason="SCALE's scale-hash-v2 words (cased formulas, query expansion) "
-                               "are not in GRAPH's retrieval yet; SCALE's page texts were removed")
-
 MODES = ("hybrid", "vector", "keyword", "rrf")
 FIXED_QUERIES = ["sulphur poisons the copper catalyst", "copper zinc oxide", "zinc oxide", "sulfur poisoning",
                  "catalyst", "Cu", "CO2 hydrogenation", "methanol synthesis at 300 atm", "Cu/ZnO/Al2O3",
-                 "Kupfer Zinkoxyd", "250° C.", "", "xyzzy nothing", "CO and Co", "iron carbonyl poison"]
+                 "Kupfer Zinkoxyd", "250° C.", "", "xyzzy nothing", "CO and Co", "iron carbonyl poison",
+                 "co", "co2 hydrogenation over cu", "zno", "cu/zno/al2o3", "In the CO2 feed", "Co and Ni"]
 
 
 @pytest.fixture(scope="module")
@@ -131,17 +130,44 @@ def test_the_same_claims_ranked_by_a_plans_text_stage(public):
     assert checked == 3
 
 
+def page_texts(folder, items):
+    """``(slug, source, pages)`` for each source: the page texts the checkout holds (``work/texts/<slug>.txt``, each page
+    headed ``[page N]``), else pages made of the source's quotes, a blank line between quotes and every third one run
+    on into the next (so paragraphs pass the passage limit and are cut at sentence ends)."""
+    from scale import layout
+    from scale.docmap import PAGE_HEAD
+    files = sorted((folder / layout.SOURCE_TEXTS).glob("*.txt"))
+    if files:
+        for f in files:
+            parts = PAGE_HEAD.split(f.read_text(encoding="utf-8", errors="ignore"))
+            yield f.stem, f.stem, [{"page": parts[i].strip(), "text": parts[i + 1], "origin": "text"}
+                                   for i in range(1, len(parts) - 1, 2)]
+        return
+    by_source = {}
+    for it in items:
+        by_source.setdefault(it.get("source") or "none", []).append(it["text"])
+    for n, (source, quotes) in enumerate(sorted(by_source.items())):
+        pages, text = [], ""
+        for k, q in enumerate(quotes):
+            text += q + (" " if k % 3 == 2 else "\n\n")
+            if len(text) > 2500:
+                pages.append({"page": str(len(pages) + 1), "text": text, "origin": "quotes"})
+                text = ""
+        if text:
+            pages.append({"page": str(len(pages) + 1), "text": text, "origin": "quotes"})
+        yield f"s{n}", source, pages
+
+
 def test_page_texts_split_into_the_same_passages_and_search_alike(public):
     from graph_runtime.retrieval import split_text
     from scale.passages import Index, passages_of, split_page
     passages, pages = [], 0
-    for path in sorted((public["folder"] / "texts").glob("*.json")):
-        text = json.loads(path.read_text(encoding="utf-8"))
-        for page in text["pages"]:
-            assert split_text(page["text"]) == split_page(page["text"]), (path.name, page["page"])
+    for slug, source, texts in page_texts(public["folder"], public["items"]):
+        for page in texts:
+            assert split_text(page["text"]) == split_page(page["text"]), (slug, page["page"])
             pages += 1
-        passages += passages_of(text["slug"], text["slug"], text["pages"])
-    assert pages >= 230 and len(passages) >= 1000, (pages, len(passages))
+        passages += passages_of(slug, source, texts)
+    assert pages >= 200 and len(passages) >= 1000, (pages, len(passages))
     s = Index.build(passages)
     from graph_runtime.retrieval import HashEmbedder, Index as GraphIndex
     words = adapter.tokenizer()

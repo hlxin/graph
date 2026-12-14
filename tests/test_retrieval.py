@@ -51,7 +51,52 @@ def test_a_tokenizers_id_is_its_settings():
     assert Tokenizer(aliases={"Cu": "copper", "Zn": "zinc"}).id == Tokenizer(aliases={"Zn": "zinc", "Cu": "copper"}).id
 
 
+FORMULA = r"(?:(?:Cu|Co|Zn|C|O|H)\d*)+"          # a few element symbols with counts: words that keep their case
+CASED = Tokenizer(aliases={"Cu": "copper", "CO": "carbon monoxide", "Co": "cobalt"}, variants={"sulphur": "sulfur"},
+                  cased=FORMULA)
+
+
+def test_cased_words_keep_their_case():
+    """A word the cased pattern matches in full keeps its case and takes no variant; its alias is still added."""
+    assert CASED.tokens("CO and Co over Cu; co-workers") == ["CO", "carbon", "monoxide", "and", "Co", "cobalt",
+                                                             "over", "Cu", "copper", "co", "workers"]
+    assert CASED.tokens("Copper") == ["copper"]                  # matched only in part: lower-cased
+    assert CASED.tokens("Sulphur") == ["sulphur", "sulfur"]
+    assert CASED.is_cased("CO2") and not CASED.is_cased("co2") and not CASED.is_cased("Cobalt")
+
+
+def test_a_tokenizer_without_cased_keeps_its_id():
+    """``cased`` enters the settings only when given: every tokenizer made before it, and its saved indexes, keep
+    their ids."""
+    assert "cased" not in Tokenizer().config
+    assert Tokenizer().id == "sha256:cb38976ff8ee9c0bae283a864820901553b35a6b2d67a2b17df38bd6cbb24329"
+    assert Tokenizer(cased=FORMULA).id != Tokenizer().id != Tokenizer(cased=r"[A-Z]+").id
+
+
+def test_a_lower_case_query_also_searches_the_cased_forms_an_index_holds():
+    items = [{"id": "a", "text": "CO poisons the surface"}, {"id": "b", "text": "Co on silica"},
+             {"id": "c", "text": "co workers report it"}, {"id": "d", "text": "Cu and ZnO"}]
+    ix = Index.build(items, tokenizer=CASED)
+    assert ix.cased == {"co": ["CO", "Co"], "cu": ["Cu"], "zno": ["ZnO"]}     # in vocabulary order
+    assert ix.expand("co on cu") == "co on cu CO Co Cu" and ix.expand("CO") == "CO"
+    hits = lambda q: [h["id"] for h in ix.search(q, mode="keyword", k=10)]     # noqa: E731
+    assert sorted(hits("co")) == ["a", "b", "c"]                 # lower case cannot tell CO from Co: both
+    assert hits("CO") == ["a"] and hits("Co") == ["b"]           # the case says which
+    assert ix.search("cu", mode="vector", k=1)[0]["id"] == "d"   # the vectors read the expanded query too
+    plain = Index.build(items, tokenizer=Tokenizer(aliases=CASED.aliases, variants=CASED.variants))
+    assert plain.cased == {} and plain.expand("co") == "co"
+
+
+def test_a_cased_tokenizer_is_saved_with_its_index(tmp_path):
+    ix = Index.build([{"id": "a", "text": "CO and Co"}], tokenizer=CASED)
+    ix.save(tmp_path / "ix")
+    back = Index.load(tmp_path / "ix")
+    assert back.rebuilt == () and back.tokenizer.id == CASED.id and back.index_id == ix.index_id
+    assert back.cased == ix.cased and back.expand("co") == ix.expand("co")
+
+
 @pytest.mark.parametrize("kwargs", [{"word": "(a)+"}, {"word": "[a-"}, {"variants": {"Sulphur": "sulfur"}},
+                                    {"cased": "[A-"}, {"cased": 5},
                                     {"aliases": {"": "x"}}, {"aliases": {"Cu": 1}}, {"variants": ["a"]}])
 def test_a_tokenizer_that_could_not_work_is_refused(kwargs):
     with pytest.raises(RetrievalError) as e:

@@ -13,10 +13,11 @@ nearest-neighbour search, sampling or learned index.
 
 | Part | What it is |
 | --- | --- |
-| `Tokenizer(aliases=, variants=, word=)` | Lower-cased words. An application adds its vocabulary: `aliases` are case-sensitive whole words with text added after them (`{"Cu": "copper"}`; CO and Co stay apart), and `variants` are lower-cased words with words added after them (`{"sulphur": "sulfur"}`). The default word is any run of letters and digits in any script, with a decimal part. `id` is the digest of the settings |
+| `Tokenizer(aliases=, variants=, word=, cased=)` | Lower-cased words. An application adds its vocabulary: `aliases` are case-sensitive whole words with text added after them (`{"Cu": "copper"}`), `variants` are lower-cased words with words added after them (`{"sulphur": "sulfur"}`), and `cased` is a regular expression, matched case-sensitively against a whole word: a word it matches keeps its case and takes no variant, so CO (carbon monoxide) and Co (cobalt) stay two words. The default word is any run of letters and digits in any script, with a decimal part. `id` is the digest of the settings (`cased` only when given, so a tokenizer without it keeps its id) |
 | `HashEmbedder(tokenizer, dim=512)` | Vectors with no model to download, the same on every machine. The features are each word (weight 1), its character 4-grams (0.5 each) and each pair of adjacent words (1). They are hashed (BLAKE2b) into `dim` signed dimensions, with weight 1 + log of a count of at least 1. Any object with an `id` and `encode(texts)` can embed instead, for example a neural sentence model |
 | `Index.build(items, embedder=, tokenizer=)` | The items (`{id, text, record?, ...}`, unique ids), their int8 vectors (each row L2-normalized, then scaled to its largest entry), and their BM25 statistics as an inverted index |
 | `index.search(query, k=, mode=, records=, where=)` | The best `k` items, each a copy of the item with `score`, `keyword` (BM25) and `cosine`. A score the mode does not compute is `None` |
+| `index.expand(query)` | With a cased tokenizer, the query followed by the cased forms the index holds of each of its lower-case words ("co" adds CO and Co, which lower case cannot tell apart; "cu" adds Cu); otherwise the query. Both scores read the expanded query |
 | `records(hits)`, `seeds(hits, projection)` | The records the hits name, each once, best first; `seeds` keeps those that are nodes of the projection, ready to be the sources of a traversal |
 | `split_text(text, limit=900)` | Passages of a long text: paragraphs joined up to the limit, and a longer paragraph cut at a sentence end |
 
@@ -78,8 +79,11 @@ SCALE's index, an edited items file makes the vectors stale too, not only the in
 GRAPH reproduces SCALE's search exactly when it is given SCALE's words (the adapter's `tokenizer()`), and it adds
 these:
 
-- The vocabulary (formula aliases, spellings, the word pattern) is the application's, passed as settings. SCALE's
-  chemistry is in SCALE's adapter, not in GRAPH.
+- The vocabulary (formula aliases, spellings, the word pattern, which words keep their case) is the application's,
+  passed as settings. SCALE's chemistry is in SCALE's adapter, not in GRAPH: `adapter.formula_pattern()` writes
+  SCALE's `is_formula` (element symbols with counts, less the words SCALE reads as English) as the `cased` pattern,
+  used when SCALE's default embedder is `scale-hash-v2`; it agrees with `is_formula` on every word of the graph's
+  quotes and 200,000 random ones.
 - An index records its tokenizer. A saved inverted index made with another tokenizer is rebuilt.
 - `index_id`, a `records` filter, and `None` for a score that was not computed. SCALE reports 0 and rounds scores to
   four places; GRAPH keeps the exact floats, and the adapter rounds.
@@ -91,13 +95,14 @@ What stays with SCALE: which items a document has (its evidence quotes and their
 
 ## Parity with SCALE
 
-On SCALE's public methanol-synthesis example (55 public-domain sources, 2,851 nodes, 9,335 links, 12,802 evidence
-quotes, 235 page texts), `integrations/scale/test_scale_retrieval_parity.py` checks:
+On SCALE's methanol synthesis pre-1966 graph (55 sources, 4,866 nodes, 16,584 links, 13,122 evidence quotes; its
+words are `scale-hash-v2`, with 83 lower-case forms of cased formulas), `integrations/scale/test_scale_retrieval_parity.py`
+checks:
 
 | Check | Result |
 | --- | --- |
 | Vectors and inverted index | byte for byte SCALE's |
-| BM25 and cosine of every item, for 55 queries (15 fixed, 40 cut from quotes) | bit for bit SCALE's |
-| Searches: 55 queries × 4 modes × k of 1, 10 and 200 × no filter, a source-year filter and a claim filter (also as `records`) | 1,980 searches, 130,173 hits, all SCALE's, in SCALE's order, with SCALE's scores |
+| BM25 and cosine of every item, for 61 queries (21 fixed, 6 of them lower-case formulas that expand, and 40 cut from quotes) | bit for bit SCALE's |
+| Searches: 61 queries × 4 modes × k of 1, 10 and 200 × no filter, a source-year filter and a claim filter (also as `records`) | 2,196 searches, 144,111 hits, all SCALE's, in SCALE's order, with SCALE's scores |
 | The manuscript's questions that rank claims by their quotes (q2, q3, q5: match, text stage, `published_before`) | the same claims in the same order with the same text scores (`adapter.text_ranked` on SCALE's rows before the text stage) |
-| Page texts | all 235 pages split into SCALE's passages (1,350), indexed and searched alike |
+| Page texts | split into SCALE's passages, indexed and searched alike: SCALE's page texts where the checkout holds them (SCALE keeps them local), else 691 pages made of the quotes (2,538 passages) |

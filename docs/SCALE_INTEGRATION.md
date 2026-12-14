@@ -122,23 +122,26 @@ a step's `nodes` or `edges`.
 SCALE's evidence search (`tools/passages.py`) is GRAPH's optional retrieval module ([RETRIEVAL.md](RETRIEVAL.md)).
 The adapter supplies SCALE's words:
 
-- `tokenizer()`: SCALE's word pattern, formula aliases and spelling variants
+- `tokenizer()`: SCALE's word pattern, formula aliases and spelling variants, and with `scale-hash-v2` (SCALE's
+  default) its formulas and element symbols as cased words (`formula_pattern()`, SCALE's `is_formula` as a pattern):
+  CO and Co stay two words, and a lower-case query word also searches them
 - `evidence_index(doc)`: a GRAPH index of the document's evidence items (SCALE's `evidence_items`)
 - `search(...)`: hits as SCALE reports them, with scores rounded to four places
 - `text_ranked(...)`: a plan's text stage on the rows that reach it
 
-**Parity**, on the public methanol-synthesis example (55 sources, 2,851 nodes, 9,335 links, 12,802 evidence
+**Parity**, on the methanol synthesis pre-1966 graph (55 sources, 4,866 nodes, 16,584 links, 13,122 evidence
 quotes):
 
 - GRAPH's vectors and inverted index are SCALE's, byte for byte.
-- BM25 and cosine scores are SCALE's, bit for bit.
-- 1,980 searches (four modes, three values of k, with and without filters) return 130,173 hits, all SCALE's, in
+- BM25 and cosine scores are SCALE's, bit for bit, lower-case formula queries (expanded) included.
+- 2,196 searches (four modes, three values of k, with and without filters) return 144,111 hits, all SCALE's, in
   SCALE's order.
 - The three manuscript questions with a text stage (q2, q3, q5) rank the same claims with the same text scores.
-- 235 page texts split into SCALE's 1,350 passages, which index and search alike.
+- Page texts split into SCALE's passages, which index and search alike: SCALE keeps its page texts local, so without
+  them the test makes 691 pages of the quotes (2,538 passages).
 
-GRAPH builds the index in 0.38 s against SCALE's 0.93 s, because it encodes each distinct quote once. Searches take
-the same time.
+On the earlier public example (12,802 quotes), GRAPH built the index in 0.38 s against SCALE's 0.93 s, because it
+encodes each distinct quote once. Searches take the same time.
 
 ## Cached answers across curation edits
 
