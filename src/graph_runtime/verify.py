@@ -47,8 +47,10 @@ def verify_result(result: Result | Mapping, *, nodes: Iterable[Any] | None = Non
     if records is None:
         if nodes is None or edges is None:
             raise TypeError("verify_result needs the records: nodes and edges, or records")
-        # indexed inside the check, after the result's own invariants: malformed records are reported, not raised
-        return _check(result, lambda: Records(nodes, edges, type_parents, relation_parents, dimensions), True)
+        # indexed inside the check, after the result's own invariants: malformed records are reported, not raised.
+        # Read in place: the index lives only as long as this call.
+        return _check(result, lambda: Records._read(nodes, edges, type_parents, relation_parents, dimensions),
+                      True)
     if nodes is not None or edges is not None or type_parents is not None or relation_parents is not None \
             or dimensions is not None:
         raise TypeError("verify_result takes records, or nodes and edges (with hierarchies), not both")
@@ -61,34 +63,55 @@ class Records:
     """Input records indexed once, for checking many results against them (``verify_result(result,
     records=...)``). It deep-copies what it reads (a periodic edge's ``shift`` and a node's ``types`` included), so
     later changes to the caller's records do not reach it, and it reads them with plain lookups only: no integer
-    remapping, nothing from the engine. Building it costs what one check used to spend indexing; each check then reads
+    remapping, nothing from the engine. Building it costs what one check spends indexing (the copy aside); each check then reads
     the indexes and changes none of them. Malformed records raise here (``KeyError``, ``TypeError``); the
     ``nodes``/``edges`` form of :func:`verify_result` reports them as a problem instead."""
 
     def __init__(self, nodes: Iterable[Any], edges: Iterable[Mapping],
                  type_parents: Mapping[str, Iterable[str]] | None = None,
                  relation_parents: Mapping[str, Iterable[str]] | None = None, dimensions: int | None = None):
-        self.nodes = tuple(n if isinstance(n, str) else deepcopy(dict(n)) for n in nodes)
-        self.edges = tuple(deepcopy(dict(e)) for e in edges)
+        self._index(tuple(n if isinstance(n, str) else deepcopy(dict(n)) for n in nodes),
+                    tuple(deepcopy(dict(e)) for e in edges), type_parents, relation_parents, dimensions)
+
+    @classmethod
+    def _read(cls, nodes: Iterable[Any], edges: Iterable[Mapping], type_parents: Mapping[str, Iterable[str]] | None,
+              relation_parents: Mapping[str, Iterable[str]] | None, dimensions: int | None) -> "Records":
+        """The records read in place, not copied: for an index that lives no longer than one call (the ``nodes``/
+        ``edges`` form of :func:`verify_result`), or over records nobody changes (a projection's own)."""
+        self = cls.__new__(cls)
+        self._index(tuple(nodes), tuple(edges), type_parents, relation_parents, dimensions)
+        return self
+
+    def _index(self, nodes: tuple, edges: tuple, type_parents: Mapping[str, Iterable[str]] | None,
+               relation_parents: Mapping[str, Iterable[str]] | None, dimensions: int | None) -> None:
+        self.nodes, self.edges = nodes, edges
         self.dimensions = dimensions
         self.type_up = _ancestors(type_parents)
         self.relation_up = _ancestors(relation_parents)
         self.periodic = dimensions is not None or any("shift" in e for e in self.edges)
         self.edge_of: dict = {}
         self.types_of: dict = {}
-        self.ends: tuple[dict, dict] = ({}, {})
+        self._ends: tuple[dict, dict] | None = None
         if self.periodic:
             return                             # a cell's images are lifted per check (periodic.PeriodicRecords)
         for n in self.nodes:
             declared = set() if isinstance(n, str) else set(n.get("types") or ())
             self.types_of[n if isinstance(n, str) else n["id"]] = declared.union(
                 *(self.type_up.get(t, ()) for t in declared))
-        out, into = self.ends
         for e in self.edges:
             eid = e["id"]                      # read first: a malformed edge reports its missing id first
             self.edge_of[eid] = (e["source"], e["target"], e["relation"])
-            out.setdefault(e["source"], []).append(eid)
-            into.setdefault(e["target"], []).append(eid)
+
+    def ends(self) -> tuple[dict, dict]:
+        """(edges out of, edges into) each node, built when a check first reads hops (a path certificate), then kept."""
+        if self._ends is None:
+            out: dict = {}
+            into: dict = {}
+            for e in self.edges:
+                out.setdefault(e["source"], []).append(e["id"])
+                into.setdefault(e["target"], []).append(e["id"])
+            self._ends = (out, into)
+        return self._ends
 
 
 def _check(result: Result | Mapping, records: "Records | Callable[[], Records]", proofs: bool) -> list[str]:
@@ -310,9 +333,10 @@ class _TooLarge(Exception):
 
 class _Checker:
     def __init__(self, problems: list[str], edge_of: Mapping, types_of: Mapping, relation_up: dict,
-                 ends: tuple[dict, dict] | None = None):
+                 ends: Callable[[], tuple[dict, dict]] | None = None):
         self.problems, self.edge_of, self.types_of, self.relation_up = problems, edge_of, types_of, relation_up
-        self._ends: tuple[dict, dict] | None = ends     # (edges out of, edges into) each node: built here if not given
+        self._ends: tuple[dict, dict] | None = None     # (edges out of, edges into) each node, built when first read
+        self._ends_of = ends                              # where to read them (an index's), if not from edge_of
         self._flipped: tuple[set, set] | None = None
         self._specs: dict[int, tuple] = {}                # id(spec) -> (spec, its node types, its nodes)
         self.proofs = True                     # False: check what the answer claims, not its certificate
@@ -1233,6 +1257,8 @@ class _Checker:
 
     def hops_from(self, u: Any, allowed: set) -> list[tuple[str, Any, str]]:
         """(edge, the node it leads to, its relation) for every hop in scope from ``u``, read from the records."""
+        if self._ends is None and self._ends_of is not None:
+            self._ends = self._ends_of()
         if self._ends is None:
             out: dict = {}
             into: dict = {}

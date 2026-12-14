@@ -617,8 +617,8 @@ def _recheck(ctx: SimpleNamespace) -> None:
         records = p._memo["records"] = p.to_dict()
     checked = p._memo.get("checked_records")
     if checked is None:                           # indexed once per projection, for every cached result checked on it
-        checked = p._memo["checked_records"] = Records(records["nodes"], records["edges"], records["type_parents"],
-                                                       records["relation_parents"])
+        checked = p._memo["checked_records"] = Records._read(records["nodes"], records["edges"],
+                                                             records["type_parents"], records["relation_parents"], None)
     args = (ctx.data, checked)
     claims = _check(*args, False)                 # what the answer says, without its proof: a contradiction refutes it
     if claims:

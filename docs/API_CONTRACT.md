@@ -1216,7 +1216,7 @@ The result contract reports how an execution ended. It carries no scientific ans
   pass `verify_result(result, records=...)`: the same checks and the same problems, in the same order, without
   indexing the graph again for each result. The call takes one form or the other: neither, both, or `records` that is
   not a `Records` raises `TypeError`. `Records` deep-copies what it reads, so later changes to the caller's records
-  do not reach it. Malformed records raise when `Records` is built; in the `nodes`/`edges` form they are reported as
+  do not reach it; the `nodes`/`edges` form reads them in place, for the call only. Malformed records raise when `Records` is built; in the `nodes`/`edges` form they are reported as
   a `malformed result` problem, after the result's own invariants, as a malformed result is. It checks:
   - the contract's invariants
   - that every witness hop names an input edge with that relation, in the requested scope and direction
