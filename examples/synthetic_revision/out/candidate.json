@@ -6,7 +6,7 @@
   ],
   "basis": [
     {
-      "ref": "sha256:a80fcdd9dc4db68b1f9339a4f9b50aae6690555fa541a1d3da3c90222b658fcf",
+      "ref": "sha256:8cca8fb695dcecd18614cab71bdaceef8d8e58b5f533668bc015065b99b89a4e",
       "type": "result"
     },
     {
@@ -51,7 +51,7 @@
   ],
   "epistemic_status": "unverified",
   "extensions": null,
-  "id": "hc:sha256:70ddfbc724c528c914d55a52d951760f538ed4cbf662836b9aebf2ac56ac26c8",
+  "id": "hc:sha256:e62150f477b00bfc0f4ed909c316d2420635e58d4d2ae223be2b69b122147b7e",
   "kind": "hypothesis_candidate",
   "lifecycle": [
     {
@@ -88,7 +88,7 @@
       ]
     }
   ],
-  "record_digest": "sha256:02948a59e2866fef09a7b6724a5656234a7969ca20f1aaaca4aceb8480bf81e3",
+  "record_digest": "sha256:1b398859281267303c0248f631bcfb892aef80f11e554679aecff1e0a81dae8e",
   "revision": 1,
   "scope": "Synthetic example: the order within ranking:screen-1 only. No claim about any real catalyst.",
   "scores": [

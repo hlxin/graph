@@ -1,5 +1,5 @@
 {
-  "candidate": "hc:sha256:70ddfbc724c528c914d55a52d951760f538ed4cbf662836b9aebf2ac56ac26c8",
+  "candidate": "hc:sha256:e62150f477b00bfc0f4ed909c316d2420635e58d4d2ae223be2b69b122147b7e",
   "note": "stale true: re-examine the candidate (that does not make it false, and nothing in it changes); false: every reference GRAPH tracks was decided unaffected, for the question asked (the snapshot, or the revisions in the impact); null: some could not be decided (undecided says why). External references are outside GRAPH's view (outside).",
   "outside": [],
   "question": "dependencies",
@@ -78,7 +78,7 @@
     "changed": [
       "model:yield-model"
     ],
-    "impact": "sha256:776b7ed4902bc9f9756175396e03a3699a514dfc027bf30fdb12b6fee67f75e0",
+    "impact": "sha256:7faaff812194682d49ae3251b4f67463001ff04f162ce8353909a8086cc6ff06",
     "projection": "sha256:4ae20434d53913cff01d90d6e773edacf1a0cadb150d43c68d3f3ae0163fcd4d"
   },
   "revision": 1,
@@ -86,7 +86,7 @@
   "undecided": [
     {
       "field": "basis",
-      "ref": "sha256:a80fcdd9dc4db68b1f9339a4f9b50aae6690555fa541a1d3da3c90222b658fcf",
+      "ref": "sha256:8cca8fb695dcecd18614cab71bdaceef8d8e58b5f533668bc015065b99b89a4e",
       "type": "result",
       "why": "dependency impact follows nodes; it does not decide a result reference"
     },
