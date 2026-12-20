@@ -172,6 +172,9 @@ PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python -m pytest integrations/sc
 PYTHONDONTWRITEBYTECODE=1 $STATES_REPO/.venv/bin/python -m pytest integrations/states -p no:cacheprovider
 ```
 
+An application that keeps its adapter in its own repository is checked by running its own tests, unchanged, against
+this working tree ([integrations/consumer](integrations/consumer/README.md)).
+
 The benchmarks are in `benchmarks/` ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)).
 
 ## Layout
@@ -181,6 +184,7 @@ The benchmarks are in `benchmarks/` ([docs/PERFORMANCE.md](docs/PERFORMANCE.md))
 | `src/graph_runtime/` | The runtime (standard library only): `projection`, `request`, `engine`, `result`, `verify`, `revalidate`, `hypotheses`, an algorithm module per family of operations, `schemas/`, `conformance/`, the tool surface (`tools`, `mcp`, `cli`); and `retrieval`, which alone needs numpy |
 | `tests/` | Unit, scenario, oracle-parity (independent oracles and NetworkX), limit, schema, golden and conformance tests |
 | `integrations/scale/`, `integrations/states/` | The SCALE and STATES adapters (application-owned, staged here) and their parity tests against each application's own code |
+| `integrations/consumer/` | The check that runs the tests of an application that keeps its own adapter against this runtime |
 | `benchmarks/` | Whole-request measurements on synthetic graphs and on SCALE's and STATES's records |
 | `examples/` | The synthetic revision example |
 | `docs/` | The design, the contract, validation, performance, retrieval, hypotheses and the two integrations |

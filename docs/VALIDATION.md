@@ -5,7 +5,7 @@ How GRAPH's answers are checked, and where. Every check runs with `python -m pyt
 | What must hold | How it is checked | Where |
 | --- | --- | --- |
 | Exact results agree with independent computations | Every operation runs on random small graphs (parallel edges, self-loops, cycles, non-ASCII IDs), with and without random limits, against oracles that share no code with the engine: plain breadth-first and least-cost searches, a brute-force pattern enumerator, threshold sweeps, and NetworkX where it has the same algorithm (reachability, shortest paths, flows, matchings, dominators, components, spanning forests, isomorphism and others) | `tests/oracle.py`, `tests/test_oracle.py` and each operation's test file |
-| Every backend gives the same answers | A language-neutral conformance suite of 217 hand-written cases, whose expectations are worked out by hand from the contract and the graphs, never copied from the engine | `src/graph_runtime/conformance/cases.json`, `tests/test_conformance.py`, the `graph_conformance` tool |
+| Every backend gives the same answers | A language-neutral conformance suite of 221 hand-written cases, whose expectations are worked out by hand from the contract and the graphs, never copied from the engine | `src/graph_runtime/conformance/cases.json`, `tests/test_conformance.py`, the `graph_conformance` tool |
 | Witnesses survive parallel edges, cycles, reverse traversal and repeated nodes | Named scenarios for each, random graphs with parallel edges and self-loops, and `verify_result`, which re-checks every witness hop against the records | `tests/test_operations.py`, `tests/test_oracle.py` |
 | A certificate never passes where it is wrong | Answers made without one edge are checked against the records with it: where the edge changes the answer, the check refuses it. Forged certificates (a dropped state, a lowered potential, a closure missing a node, a reordered kernel) are refused with the hop or entry that breaks them | each operation's test file, `tests/test_support_certificate.py`, `tests/test_k_paths_certificate.py` |
 | A revalidated `holds` means a new search would agree | Random edits (edges added, removed and moved, nodes removed and retyped): every `holds` matches a fresh run and checks out against the new records, every `fails` is refuted, and the diff-based and full checks agree | `tests/test_revalidate.py`, `tests/test_revalidate_checked.py` |
@@ -37,7 +37,15 @@ PYTHONDONTWRITEBYTECODE=1 $SCALE_REPO/.venv/bin/python -m pytest integrations/sc
 PYTHONDONTWRITEBYTECODE=1 $STATES_REPO/.venv/bin/python -m pytest integrations/states -p no:cacheprovider
 ```
 
+An application that keeps its adapter in its own repository has its own tests of it. The consumer check runs them
+unchanged against this working tree's runtime: they must pass, a skipped test counts against them, and the runtime
+they imported must be this one. Those tests are the application's and may write; the check lists the checkout before
+and after and fails on a difference, which reports a write without preventing it and does not see every one
+([integrations/consumer](../integrations/consumer/README.md)). The check itself is tried on synthetic checkouts in
+`tests/test_consumer_check.py`.
+
 ## What this does not show
 
 A passing suite is not proof that a production service or a scientific model is correct. The parity tests show that
 the adapters and the runtime reproduce what each application's own code computes, on that application's records.
+The consumer check shows that an application's own tests pass on this runtime, and nothing beyond what they cover.

@@ -28,7 +28,8 @@ the commands that use them, are machine-specific: they go in `CLAUDE.local.md`, 
   (the JSON tool surface, its MCP server and command line), `retrieval` (optional text search, needs numpy).
 - `tests/`: `oracle.py` holds the independent oracles and the random graph generator.
 - `integrations/`: the application adapters (application-owned, staged here, one folder each) and their parity
-  tests.
+  tests. `integrations/consumer` holds no adapter: it runs the tests of an application that keeps its own against
+  this tree, named by `GRAPH_CONSUMER_REPO` and `GRAPH_CONSUMER_TESTS` (machine-specific: `CLAUDE.local.md`).
 
 ## Invariants
 

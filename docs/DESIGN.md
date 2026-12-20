@@ -23,6 +23,11 @@ The dependency direction is application, then an adapter the application owns, t
 an application's vocabulary: no SCALE labels, RATES rate laws or STATES structure definitions. A shared library does
 not need a shared database or a network service; execution is local and in process.
 
+An adapter can be staged in this repository until its application takes it in, as SCALE's and STATES's are
+(`integrations/`), or kept in the application's repository from the start. Either way it is checked against this
+runtime: a staged adapter by parity tests with the application's own code, the other by the application's own tests
+of it ([VALIDATION.md](VALIDATION.md)).
+
 ## Principles
 
 - **Explicit inputs.** Every operation binds an immutable projection and a normalized request. A projection keeps
